@@ -27,6 +27,7 @@ interface ReferenceModalProps {
   onClose: () => void;
   onNavigate: (ref: string, segmentIndex?: number) => void;
   onRemoveBookmark: (ref: string, segmentIndex: number) => void;
+  onClearHistory: () => void;
   onLoadDafYomi: () => void;
 }
 
@@ -38,6 +39,7 @@ export function ReferenceModal({
   onClose,
   onNavigate,
   onRemoveBookmark,
+  onClearHistory,
   onLoadDafYomi,
 }: ReferenceModalProps) {
   const [query, setQuery] = useState('');
@@ -466,12 +468,24 @@ export function ReferenceModal({
 
               {/* Recent History */}
               <div>
-                <h4
-                  className="text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <Clock className="w-3 h-3" /> Recent Pages
-                </h4>
+                <div className="flex items-center justify-between mb-2">
+                  <h4
+                    className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Clock className="w-3 h-3" /> Recent Pages
+                  </h4>
+                  {history.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={onClearHistory}
+                      className="text-[11px] font-medium hover:opacity-80 cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Clear History
+                    </button>
+                  )}
+                </div>
                 {history.length === 0 ? (
                   <p className="text-xs italic py-2" style={{ color: 'var(--text-muted)' }}>
                     Your recent pages will appear here.

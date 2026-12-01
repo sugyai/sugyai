@@ -9,10 +9,12 @@ import {
   FileText,
   HelpCircle,
   Moon,
+  RotateCcw,
   Search,
   ScrollText,
   Sun,
   Coffee,
+  Trash2,
   X,
 } from 'lucide-react';
 import { TextZoom, ThemeMode } from './types';
@@ -35,6 +37,8 @@ interface StudyHeaderProps {
   onOpenVilna: () => void;
   onCycleTheme: () => void;
   onCycleZoom: () => void;
+  onResetHome: () => void;
+  onClearSession: () => void;
 }
 
 export function StudyHeader({
@@ -55,6 +59,8 @@ export function StudyHeader({
   onOpenVilna,
   onCycleTheme,
   onCycleZoom,
+  onResetHome,
+  onClearSession,
 }: StudyHeaderProps) {
   const [showHelp, setShowHelp] = useState(false);
 
@@ -72,11 +78,17 @@ export function StudyHeader({
     >
       {/* Left: Brand + Reference Trigger + Amud Nav */}
       <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-        <div className="hidden sm:flex items-center gap-1.5 pr-2 border-r" style={{ borderColor: 'var(--border-subtle)' }}>
+        <button
+          type="button"
+          onClick={onResetHome}
+          className="hidden sm:flex items-center gap-1.5 pr-2 border-r cursor-pointer hover:opacity-80 transition-opacity"
+          style={{ borderColor: 'var(--border-subtle)' }}
+          title="Return to Berakhot 2a"
+        >
           <span className="font-black tracking-tight text-base lg:text-lg" style={{ color: 'var(--text-primary)' }}>
             Sugy<span style={{ color: 'var(--accent)' }}>AI</span>
           </span>
-        </div>
+        </button>
 
         <button
           type="button"
@@ -312,6 +324,45 @@ export function StudyHeader({
                 <kbd className="font-mono px-1.5 py-0.5 rounded border" style={{ borderColor: 'var(--border-subtle)' }}>E</kbd>
               </li>
             </ul>
+            <div className="pt-2.5 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
+              <span className="font-bold uppercase tracking-wider text-[10px] block" style={{ color: 'var(--text-muted)' }}>
+                Session &amp; Reset
+              </span>
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onResetHome();
+                    setShowHelp(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                  <span>Reset to Berakhot 2a</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearSession();
+                    setShowHelp(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear Saved Page, History &amp; AI Cache</span>
+                </button>
+              </div>
+            </div>
             <p className="pt-2 border-t text-[11px] leading-relaxed" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
               Note: AI explanations and translations are study aids and may contain inaccuracies. Always verify important conclusions against primary sources or with a teacher.
             </p>

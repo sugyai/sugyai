@@ -130,11 +130,21 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       if (cancelled) return;
 
       const params = new URLSearchParams(window.location.search);
+      const shouldReset = params.get('reset') === '1';
       const urlRef = params.get('ref');
       const urlSeg = params.get('seg');
       const savedRef = localStorage.getItem(STORAGE_KEYS.ref);
 
-      if (urlRef && isValidRef(urlRef)) {
+      if (shouldReset) {
+        localStorage.removeItem(STORAGE_KEYS.ref);
+        setCurrentRef(initialRef);
+        setSelectedIndex(0);
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('reset');
+        cleanUrl.searchParams.delete('ref');
+        cleanUrl.searchParams.delete('seg');
+        window.history.replaceState({}, '', cleanUrl.toString());
+      } else if (urlRef && isValidRef(urlRef)) {
         setCurrentRef(normalizeRef(urlRef));
       } else if (savedRef && isValidRef(savedRef)) {
         setCurrentRef(normalizeRef(savedRef));
@@ -192,7 +202,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialRef]);
 
   // Apply theme to <html>
   useEffect(() => {
@@ -658,6 +668,40 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     });
   }, [data, selectedIndex, normalizedCurrent]);
 
+  const handleResetHome = useCallback(() => {
+    setError(null);
+    setSelectedIndex(0);
+    setCurrentRef(initialRef);
+    localStorage.setItem(STORAGE_KEYS.ref, initialRef);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ref');
+    url.searchParams.delete('seg');
+    window.history.replaceState({}, '', url.toString());
+    setToast(`Reset to ${initialRef}`);
+  }, [initialRef]);
+
+  const handleClearSession = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEYS.ref);
+    localStorage.removeItem(STORAGE_KEYS.history);
+    localStorage.removeItem(STORAGE_KEYS.aiCache);
+    localStorage.removeItem(STORAGE_KEYS.aiExplainCache);
+    setHistory([]);
+    setAiTranslations({});
+    setAiExplanations({});
+    setSegmentModes({});
+    setFlowchartsBySegment({});
+    setTermLookups({});
+    setChatBySegment({});
+    setError(null);
+    setSelectedIndex(0);
+    setCurrentRef(initialRef);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('ref');
+    url.searchParams.delete('seg');
+    window.history.replaceState({}, '', url.toString());
+    setToast('Cleared saved page, history, and AI cache (bookmarks kept).');
+  }, [initialRef]);
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -776,6 +820,8 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         onOpenVilna={() => setShowVilnaModal(true)}
         onCycleTheme={cycleTheme}
         onCycleZoom={cycleZoom}
+        onResetHome={handleResetHome}
+        onClearSession={handleClearSession}
       />
 
       {/* Non-blocking Toast */}
@@ -1179,6 +1225,10 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
               prev.filter((b) => !(b.ref === ref && b.segmentIndex === seg))
             )
           }
+          onClearHistory={() => {
+            setHistory([]);
+            localStorage.removeItem(STORAGE_KEYS.history);
+          }}
           onLoadDafYomi={() => void handleLoadDafYomi()}
         />
       )}
