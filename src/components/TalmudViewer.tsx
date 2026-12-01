@@ -32,13 +32,15 @@ import {
   stripHtml,
 } from '@/lib/sefaria';
 import { getAdjacentRef, normalizeRef } from '@/lib/tractates';
-import { streamAiAction } from '@/lib/aiStream';
+import { fetchSugyaFlowchart, streamAiAction } from '@/lib/aiStream';
 import {
   AiStudyMode,
   ChatTurn,
   FocusedPanel,
   MobileTab,
+  SelectedCommentaryPayload,
   StudyBookmark,
+  SugyaFlowchartData,
   SurroundingContextPayload,
   TextZoom,
   ThemeMode,
@@ -102,7 +104,10 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
   const [explainingRefs, setExplainingRefs] = useState<Record<string, boolean>>({});
   const [segmentModes, setSegmentModes] = useState<
-    Record<string, Partial<Record<AiStudyMode, string>>>
+    Record<string, Partial<Record<Exclude<AiStudyMode, 'flowchart'>, string>>>
+  >({});
+  const [flowchartsBySegment, setFlowchartsBySegment] = useState<
+    Record<string, SugyaFlowchartData>
   >({});
   const [streamingModeBySegment, setStreamingModeBySegment] = useState<
     Record<string, AiStudyMode | null>
@@ -345,38 +350,89 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
 
   const segmentKey = data ? `${normalizeRef(data.ref)}:${selectedIndex}` : `${currentRef}:${selectedIndex}`;
 
-  const buildSurroundingContext = useCallback((): SurroundingContextPayload => {
-    if (!data) return {};
-    const prevSegments = data.he
-      .slice(Math.max(0, selectedIndex - 2), selectedIndex)
-      .map((s) => stripHtml(s));
-    const nextSegments = data.he
-      .slice(selectedIndex + 1, selectedIndex + 3)
-      .map((s) => stripHtml(s));
+  const buildSurroundingContext = useCallback(
+    (includeAllCommentaries = false): SurroundingContextPayload => {
+      if (!data) return {};
+      const prevSegments = data.he
+        .slice(Math.max(0, selectedIndex - 2), selectedIndex)
+        .map((s) => stripHtml(s));
+      const nextSegments = data.he
+        .slice(selectedIndex + 1, selectedIndex + 3)
+        .map((s) => stripHtml(s));
 
-    const rashiItems = segmentCommentaries.filter((c) => classifyCommentary(c) === 'rashi');
-    const rashiText = rashiItems.map((c) => stripHtml(c.he)).join(' | ').slice(0, 1500);
+      const rashiItems = segmentCommentaries.filter((c) => classifyCommentary(c) === 'rashi');
+      const rashiText = rashiItems.map((c) => stripHtml(c.he)).join(' | ').slice(0, 1200);
 
-    const commentariesSummary = segmentCommentaries
-      .slice(0, 6)
-      .map((c) => `[${getCommentaryTitle(c)}]: ${stripHtml(c.he).slice(0, 450)}`)
-      .join('\n');
+      const commentariesSummary = includeAllCommentaries
+        ? segmentCommentaries
+            .slice(0, 6)
+            .map((c) => `[${getCommentaryTitle(c)}]: ${stripHtml(c.he).slice(0, 400)}`)
+            .join('\n')
+        : undefined;
 
-    return {
-      prevSegments,
-      nextSegments,
-      englishTranslation: data.text?.[selectedIndex]
-        ? stripHtml(data.text[selectedIndex])
-        : undefined,
-      rashiText: rashiText || undefined,
-      commentariesSummary: commentariesSummary || undefined,
-    };
-  }, [data, selectedIndex, segmentCommentaries]);
+      return {
+        prevSegments,
+        nextSegments,
+        englishTranslation: data.text?.[selectedIndex]
+          ? stripHtml(data.text[selectedIndex])
+          : undefined,
+        rashiText: rashiText || undefined,
+        commentariesSummary: commentariesSummary || undefined,
+      };
+    },
+    [data, selectedIndex, segmentCommentaries]
+  );
 
   const handleRunStudyMode = useCallback(
-    async (mode: AiStudyMode, force = false) => {
+    async (mode: AiStudyMode, force = false, selectedRefs?: string[]) => {
       if (!data?.he?.[selectedIndex]) return;
+
+      if (mode === 'flowchart') {
+        if (!force && flowchartsBySegment[segmentKey]) return;
+        abortControllerRef.current?.abort();
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
+        setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: 'flowchart' }));
+        try {
+          const flowchart = await fetchSugyaFlowchart(
+            {
+              text: stripHtml(data.he[selectedIndex]),
+              context: `${data.ref}:${selectedIndex + 1}`,
+              surroundingContext: buildSurroundingContext(false),
+            },
+            controller.signal
+          );
+          setFlowchartsBySegment((prev) => ({ ...prev, [segmentKey]: flowchart }));
+        } catch (err) {
+          if ((err as Error).name !== 'AbortError') {
+            const msg = err instanceof Error ? err.message : 'Flowchart generation failed';
+            setToast(msg);
+          }
+        } finally {
+          setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: null }));
+        }
+        return;
+      }
+
       if (!force && segmentModes[segmentKey]?.[mode]) return;
+
+      let selectedCommentaries: SelectedCommentaryPayload[] | undefined;
+      if (mode === 'compare') {
+        const chosen = selectedRefs?.length
+          ? segmentCommentaries.filter((c) => selectedRefs.includes(c.ref))
+          : segmentCommentaries.slice(0, 2);
+        if (chosen.length < 2) {
+          setToast('Select at least 2 commentaries to compare.');
+          return;
+        }
+        selectedCommentaries = chosen.map((c) => ({
+          title: getCommentaryTitle(c),
+          ref: c.ref,
+          he: stripHtml(c.he),
+          en: c.text ? stripHtml(c.text) : undefined,
+        }));
+      }
 
       abortControllerRef.current?.abort();
       const controller = new AbortController();
@@ -389,7 +445,8 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
             action: mode,
             text: stripHtml(data.he[selectedIndex]),
             context: `${data.ref}:${selectedIndex + 1}`,
-            surroundingContext: buildSurroundingContext(),
+            surroundingContext: buildSurroundingContext(false),
+            selectedCommentaries,
           },
           (accumulated) => {
             setSegmentModes((prev) => ({
@@ -408,7 +465,15 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: null }));
       }
     },
-    [data, selectedIndex, segmentKey, segmentModes, buildSurroundingContext]
+    [
+      data,
+      selectedIndex,
+      segmentKey,
+      segmentModes,
+      flowchartsBySegment,
+      segmentCommentaries,
+      buildSurroundingContext,
+    ]
   );
 
   const handleStopStream = useCallback(() => {
@@ -465,7 +530,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
             history: priorHistory,
             text: stripHtml(data.he[selectedIndex]),
             context: `${data.ref}:${selectedIndex + 1}`,
-            surroundingContext: buildSurroundingContext(),
+            surroundingContext: buildSurroundingContext(true),
           },
           (accumulated) => {
             setChatBySegment((prev) => {
@@ -1058,14 +1123,17 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
               refName={data?.ref || currentRef}
               segmentIndex={selectedIndex}
               textZoom={textZoom}
-              hasCommentaries={segmentCommentaries.length > 0}
+              commentaries={segmentCommentaries}
               outputs={segmentModes[segmentKey] || {}}
+              flowchart={flowchartsBySegment[segmentKey] || null}
               streamingMode={streamingModeBySegment[segmentKey] || null}
               termResult={termLookups[segmentKey] || null}
               definingTerm={definingTerm}
               chatHistory={chatBySegment[segmentKey] || []}
               chatStreaming={chatStreamingSegment === segmentKey}
-              onRunMode={(mode, force) => void handleRunStudyMode(mode, force)}
+              onRunMode={(mode, force, selectedRefs) =>
+                void handleRunStudyMode(mode, force, selectedRefs)
+              }
               onStopStream={handleStopStream}
               onDefineTerm={(term) => void handleDefineTerm(term)}
               onAskQuestion={(q) => void handleAskQuestion(q)}

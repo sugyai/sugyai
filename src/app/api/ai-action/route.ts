@@ -6,15 +6,19 @@ const GEMINI_REASONING_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest'
 const GEMINI_FAST_MODEL = process.env.GEMINI_FAST_MODEL || 'gemini-3.5-flash-lite';
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
 
-function getModelChain(action: AiActionType): string[] {
-  const isFast = action === 'translate' || action === 'define';
-  const raw = isFast
-    ? [GEMINI_FAST_MODEL, GEMINI_REASONING_MODEL, GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite']
-    : [GEMINI_REASONING_MODEL, 'gemini-3.8-flash', GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite'];
-  return Array.from(new Set(raw.filter(Boolean)));
-}
+// Remember the last known working model per tier in memory so we don't pay repeated 404 round-trips
+let cachedFastModel: string | null = null;
+let cachedReasoningModel: string | null = null;
 
-type AiActionType = 'translate' | 'explain' | 'explain_commentary' | 'breakdown' | 'compare' | 'ask' | 'define';
+type AiActionType =
+  | 'translate'
+  | 'explain'
+  | 'explain_commentary'
+  | 'breakdown'
+  | 'flowchart'
+  | 'compare'
+  | 'ask'
+  | 'define';
 
 interface SurroundingContext {
   prevSegments?: string[];
@@ -22,6 +26,13 @@ interface SurroundingContext {
   rashiText?: string;
   commentariesSummary?: string;
   englishTranslation?: string;
+}
+
+interface SelectedCommentaryInput {
+  title: string;
+  ref: string;
+  he: string;
+  en?: string;
 }
 
 interface ChatTurn {
@@ -34,10 +45,30 @@ interface AiRequestBody {
   text?: string;
   context?: string;
   surroundingContext?: SurroundingContext;
+  selectedCommentaries?: SelectedCommentaryInput[];
   question?: string;
   term?: string;
   history?: ChatTurn[];
   stream?: boolean;
+}
+
+function getModelChain(action: AiActionType): { isFast: boolean; models: string[] } {
+  const isFast = action === 'translate' || action === 'define';
+  const cached = isFast ? cachedFastModel : cachedReasoningModel;
+  const raw = isFast
+    ? [cached, GEMINI_FAST_MODEL, GEMINI_REASONING_MODEL, GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite']
+    : [cached, GEMINI_REASONING_MODEL, 'gemini-3.8-flash', GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite'];
+  return {
+    isFast,
+    models: Array.from(new Set(raw.filter((m): m is string => Boolean(m)))),
+  };
+}
+
+function getThinkingBudget(action: AiActionType): number {
+  // Keep Time-To-First-Token snappy on Flash models by capping or disabling hidden thinking tokens
+  if (action === 'translate' || action === 'define') return 0;
+  if (action === 'flowchart') return 256;
+  return 512;
 }
 
 const SYSTEM_RULES = `You are a scholarly, thorough, and deeply helpful Talmud (Bavli) teacher and translator.
@@ -45,7 +76,8 @@ CRITICAL RULES:
 1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
 2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
 3. NEVER include greetings, roleplay, preambles, or meta-commentary (e.g. no "Greetings", "Sure", "Here is the explanation", "Let's dive in", or "adhering to your rules"). Begin immediately with the requested content.
-4. Ground your explanation in the provided text and context, and feel free to unpack implicit background assumptions, Halakhic or scriptural context, and intermediate logical steps so a learner truly understands the סוגיא.`;
+4. For clean bidirectional (RTL/LTR) rendering, avoid wrapping Hebrew words directly in ASCII quotes next to "=" (e.g., write: וְטָהֵר, meaning טהר יומא — the day has cleared of sunlight — rather than "וְטָהֵר" = טהר יומא).
+5. Ground your explanation in the provided text and context, and unpack implicit background assumptions, scriptural context, and intermediate logical steps so a learner truly understands the סוגיא.`;
 
 function formatSurroundingBlock(surrounding?: SurroundingContext): string {
   if (!surrounding) return '';
@@ -70,8 +102,30 @@ function formatSurroundingBlock(surrounding?: SurroundingContext): string {
   return parts.length ? `\n\n--- SURROUNDING STUDY CONTEXT ---\n${parts.join('\n\n')}` : '';
 }
 
+function formatSelectedCommentaries(items?: SelectedCommentaryInput[]): string {
+  if (!items || items.length === 0) return '';
+  return (
+    '\n\n--- SELECTED COMMENTARIES TO COMPARE ---\n' +
+    items
+      .map((c, idx) => {
+        const enLine = c.en ? `\nSefaria English: ${c.en.slice(0, 700)}` : '';
+        return `${idx + 1}. ${c.title} (${c.ref})\nHebrew/Aramaic: ${c.he.slice(0, 1200)}${enLine}`;
+      })
+      .join('\n\n')
+  );
+}
+
 function buildPrompt(body: AiRequestBody): string | null {
-  const { action, text = '', context = 'Talmudic text', surroundingContext, question, term, history } = body;
+  const {
+    action,
+    text = '',
+    context = 'Talmudic text',
+    surroundingContext,
+    selectedCommentaries,
+    question,
+    term,
+    history,
+  } = body;
   const ctxBlock = formatSurroundingBlock(surroundingContext);
 
   switch (action) {
@@ -132,21 +186,54 @@ Location: ${context}
 Active segment:
 "${text}"${ctxBlock}`;
 
-    case 'compare':
+    case 'flowchart':
       return `${SYSTEM_RULES}
 
-Task: Thoroughly synthesize and compare the commentaries provided below on this segment (such as רש"י, תוספות, and other ראשונים/אחרונים). Explain the underlying reasoning behind each approach rather than just summarizing in a single line.
-Use clean Markdown sections:
-### Core Interpretive Tension
-What underlying difficulty in the גמרא are the commentators grappling with?
-### Approaches Compared
-Walk through each commentator's distinct approach, explaining both what they say and why they take that position.
-### Key Conceptual Divide
-Highlight the deeper conceptual or methodological difference separating them.
+Task: Generate a visual flowchart of the סוגיא and שקלא וטריא around the active segment as valid JSON matching this EXACT TypeScript schema:
+{
+  "title": "Short descriptive title of this argument",
+  "summary": "1-2 sentence overview of the logical arc",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "mishnah" | "question" | "answer" | "proof" | "refutation" | "conclusion",
+      "hebrewLabel": "e.g. משנה / קושיא / תירוץ / ראיה / פירכא / מסקנה",
+      "title": "Short scannable node heading (4-8 words)",
+      "summary": "1-2 clear sentences for the card",
+      "detail": "Richer 2-4 sentence explanation when the user clicks to expand this step"
+    }
+  ],
+  "edges": [
+    { "from": "n1", "to": "n2", "label": "optional short transition label like 'Challenges' or 'Option A'" }
+  ]
+}
+Guidelines:
+- Include 4 to 7 well-structured nodes capturing the actual back-and-forth flow (branch into 2 paths when the גמרא presents multiple answers or opinions).
+- Return ONLY raw JSON, no markdown code fences.
 
 Location: ${context}
 Active segment:
 "${text}"${ctxBlock}`;
+
+    case 'compare': {
+      const selectedBlock = formatSelectedCommentaries(selectedCommentaries);
+      const selectedNames = selectedCommentaries?.map((c) => c.title).join(', ');
+      return `${SYSTEM_RULES}
+
+Task: Compare and analyze the following selected commentaries${selectedNames ? ` (${selectedNames})` : ''} on this segment of the גמרא.
+CRITICAL: Do NOT force a fake disagreement if they are not actually arguing! Explicitly assess whether they are in direct dispute, offering complementary explanations of different textual points, or operating on different conceptual layers.
+Use clean Markdown headings:
+### Do They Actually Disagree?
+State clearly up front whether these commentators are arguing with one another, agreeing, or addressing different questions/layers in the text.
+### Each Commentator's Approach
+Walk through each selected commentator's position clearly, explaining what textual nuance they focus on and why.
+### Analysis of the Dispute (or Complementarity)
+If they disagree, pinpoint the exact conceptual or Halakhic root of their argument. If they do not disagree, explain how their insights fit together to enrich the סוגיא.
+
+Location: ${context}
+Active segment:
+"${text}"${ctxBlock}${selectedBlock}`;
+    }
 
     case 'define':
       return `${SYSTEM_RULES}
@@ -198,22 +285,59 @@ function shouldFallback(error: unknown): boolean {
   );
 }
 
-async function generateOnce(prompt: string, model: string, temperature: number): Promise<string> {
-  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  const response = await ai.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    config: {
-      temperature,
-      topK: 40,
-      topP: 0.95,
-      maxOutputTokens: 8192,
-    },
-  });
-  return response.text || '';
+function isThinkingConfigError(error: unknown): boolean {
+  const err = error as { message?: string };
+  const msg = err?.message?.toLowerCase() || '';
+  return msg.includes('thinking') && (msg.includes('invalid') || msg.includes('400') || msg.includes('unsupported'));
 }
 
-async function callGemini(prompt: string, models: string[], temperature: number): Promise<string> {
+function buildConfig(temperature: number, thinkingBudget: number, jsonMode: boolean, includeThinking: boolean) {
+  return {
+    temperature,
+    topK: 40,
+    topP: 0.95,
+    maxOutputTokens: 8192,
+    ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
+    ...(includeThinking ? { thinkingConfig: { thinkingBudget } } : {}),
+  };
+}
+
+async function generateOnce(
+  prompt: string,
+  model: string,
+  temperature: number,
+  thinkingBudget: number,
+  jsonMode: boolean
+): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      config: buildConfig(temperature, thinkingBudget, jsonMode, true),
+    });
+    return response.text || '';
+  } catch (err) {
+    if (isThinkingConfigError(err)) {
+      const response = await ai.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config: buildConfig(temperature, thinkingBudget, jsonMode, false),
+      });
+      return response.text || '';
+    }
+    throw err;
+  }
+}
+
+async function callGemini(
+  prompt: string,
+  models: string[],
+  isFast: boolean,
+  temperature: number,
+  thinkingBudget: number,
+  jsonMode = false
+): Promise<string> {
   if (!GEMINI_API_KEY) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
@@ -222,7 +346,10 @@ async function callGemini(prompt: string, models: string[], temperature: number)
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     try {
-      return await generateOnce(prompt, model, temperature);
+      const text = await generateOnce(prompt, model, temperature, thinkingBudget, jsonMode);
+      if (isFast) cachedFastModel = model;
+      else cachedReasoningModel = model;
+      return text;
     } catch (error) {
       lastError = error;
       console.warn(`[AI] Model ${model} failed:`, error);
@@ -237,22 +364,31 @@ async function callGemini(prompt: string, models: string[], temperature: number)
 async function streamGeminiResponse(
   prompt: string,
   models: string[],
-  temperature: number
+  isFast: boolean,
+  temperature: number,
+  thinkingBudget: number
 ): Promise<Response> {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   const encoder = new TextEncoder();
 
-  const tryOpenStream = (model: string) =>
-    ai.models.generateContentStream({
-      model,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: {
-        temperature,
-        topK: 40,
-        topP: 0.95,
-        maxOutputTokens: 8192,
-      },
-    });
+  const tryOpenStream = async (model: string) => {
+    try {
+      return await ai.models.generateContentStream({
+        model,
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        config: buildConfig(temperature, thinkingBudget, false, true),
+      });
+    } catch (err) {
+      if (isThinkingConfigError(err)) {
+        return await ai.models.generateContentStream({
+          model,
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          config: buildConfig(temperature, thinkingBudget, false, false),
+        });
+      }
+      throw err;
+    }
+  };
 
   let streamIterable: Awaited<ReturnType<typeof tryOpenStream>> | null = null;
   let lastError: unknown;
@@ -261,6 +397,8 @@ async function streamGeminiResponse(
     const model = models[i];
     try {
       streamIterable = await tryOpenStream(model);
+      if (isFast) cachedFastModel = model;
+      else cachedReasoningModel = model;
       break;
     } catch (error) {
       lastError = error;
@@ -317,14 +455,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ result: msg });
     }
 
-    const models = getModelChain(body.action);
-    const temperature = body.action === 'translate' ? 0.15 : 0.35;
+    const { isFast, models } = getModelChain(body.action);
+    const temperature = body.action === 'translate' || body.action === 'flowchart' ? 0.15 : 0.35;
+    const thinkingBudget = getThinkingBudget(body.action);
 
-    if (body.stream) {
-      return await streamGeminiResponse(prompt, models, temperature);
+    if (body.action === 'flowchart') {
+      const raw = await callGemini(prompt, models, isFast, temperature, thinkingBudget, true);
+      const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const flowchart = JSON.parse(cleaned);
+      return NextResponse.json({ flowchart });
     }
 
-    const result = await callGemini(prompt, models, temperature);
+    if (body.stream) {
+      return await streamGeminiResponse(prompt, models, isFast, temperature, thinkingBudget);
+    }
+
+    const result = await callGemini(prompt, models, isFast, temperature, thinkingBudget, false);
     return NextResponse.json({ result });
   } catch (error: unknown) {
     console.error('AI Action Error:', error);

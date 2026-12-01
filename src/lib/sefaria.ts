@@ -63,7 +63,7 @@ export function deTransliterate(input: string | string[]): string {
       (k) => k.toLowerCase() === cleanWord.toLowerCase()
     );
     if (key) {
-      return `<span dir="rtl" class="hebrew-term">${TRANSLITERATION_MAP[key]}</span>${punctuation}`;
+      return `<bdi dir="rtl" class="hebrew-term">${TRANSLITERATION_MAP[key]}</bdi>${punctuation}`;
     }
     return match;
   });

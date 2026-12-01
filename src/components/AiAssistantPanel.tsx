@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
+import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  Check,
   GitBranch,
   Layers,
   Loader2,
@@ -12,21 +12,31 @@ import {
   Send,
   Sparkles,
   Square,
+  Workflow,
 } from 'lucide-react';
-import { AiStudyMode, ChatTurn, TextZoom } from './types';
+import {
+  SefariaCommentary,
+  classifyCommentary,
+  extractDivreiHamaschil,
+  getCommentaryTitle,
+} from '@/lib/sefaria';
+import { AiStudyMode, ChatTurn, SugyaFlowchartData, TextZoom } from './types';
+import { BidiMarkdown } from './BidiMarkdown';
+import { SugyaFlowchart } from './SugyaFlowchart';
 
 interface AiAssistantPanelProps {
   refName: string;
   segmentIndex: number;
   textZoom: TextZoom;
-  hasCommentaries: boolean;
-  outputs: Partial<Record<AiStudyMode, string>>;
+  commentaries: SefariaCommentary[];
+  outputs: Partial<Record<Exclude<AiStudyMode, 'flowchart'>, string>>;
+  flowchart: SugyaFlowchartData | null;
   streamingMode: AiStudyMode | null;
   termResult: { term: string; definition: string } | null;
   definingTerm: boolean;
   chatHistory: ChatTurn[];
   chatStreaming: boolean;
-  onRunMode: (mode: AiStudyMode, force?: boolean) => void;
+  onRunMode: (mode: AiStudyMode, force?: boolean, selectedRefs?: string[]) => void;
   onStopStream: () => void;
   onDefineTerm: (term: string) => void;
   onAskQuestion: (question: string) => void;
@@ -39,15 +49,17 @@ const MODE_META: Array<{
 }> = [
   { id: 'explain', label: 'Deep Explain', icon: Sparkles },
   { id: 'breakdown', label: 'Argument Flow', icon: GitBranch },
-  { id: 'compare', label: 'Compare Commentaries', icon: Layers },
+  { id: 'flowchart', label: 'Flowchart', icon: Workflow },
+  { id: 'compare', label: 'Compare', icon: Layers },
 ];
 
 export function AiAssistantPanel({
   refName,
   segmentIndex,
   textZoom,
-  hasCommentaries,
+  commentaries,
   outputs,
+  flowchart,
   streamingMode,
   termResult,
   definingTerm,
@@ -61,9 +73,34 @@ export function AiAssistantPanel({
   const [activeMode, setActiveMode] = useState<AiStudyMode>('explain');
   const [termInput, setTermInput] = useState('');
   const [questionInput, setQuestionInput] = useState('');
+  const [selectedCompareRefsBySeg, setSelectedCompareRefsBySeg] = useState<
+    Record<string, string[]>
+  >({});
 
-  const activeText = outputs[activeMode];
+  const segId = `${refName}:${segmentIndex}`;
+
+  // Default compare selection: Rashi + Tosafot if both exist, otherwise first two distinct commentaries
+  const defaultCompareRefs = useMemo(() => {
+    if (commentaries.length < 2) return commentaries.map((c) => c.ref);
+    const firstRashi = commentaries.find((c) => classifyCommentary(c) === 'rashi');
+    const firstTosafot = commentaries.find((c) => classifyCommentary(c) === 'tosafot');
+    if (firstRashi && firstTosafot) return [firstRashi.ref, firstTosafot.ref];
+    return commentaries.slice(0, 2).map((c) => c.ref);
+  }, [commentaries]);
+
+  const selectedCompareRefs = selectedCompareRefsBySeg[segId] ?? defaultCompareRefs;
+
+  const toggleCompareRef = (ref: string) => {
+    setSelectedCompareRefsBySeg((prev) => {
+      const current = prev[segId] ?? defaultCompareRefs;
+      const exists = current.includes(ref);
+      const next = exists ? current.filter((r) => r !== ref) : [...current, ref];
+      return { ...prev, [segId]: next };
+    });
+  };
+
   const isStreamingThis = streamingMode === activeMode;
+  const activeText = activeMode !== 'flowchart' ? outputs[activeMode] : undefined;
 
   const proseSizeClass =
     textZoom === 'sm'
@@ -74,6 +111,16 @@ export function AiAssistantPanel({
 
   const handleModeClick = (mode: AiStudyMode) => {
     setActiveMode(mode);
+    if (mode === 'compare') {
+      // Let user choose which commentaries to compare first rather than auto-running blindly
+      return;
+    }
+    if (mode === 'flowchart') {
+      if (!flowchart && streamingMode !== 'flowchart') {
+        onRunMode('flowchart');
+      }
+      return;
+    }
     if (!outputs[mode] && streamingMode !== mode) {
       onRunMode(mode);
     }
@@ -121,9 +168,10 @@ export function AiAssistantPanel({
 
         <div className="flex flex-wrap gap-1.5">
           {MODE_META.map(({ id, label, icon: Icon }) => {
-            const disabled = id === 'compare' && !hasCommentaries;
+            const disabled = id === 'compare' && commentaries.length < 2;
             const isActive = activeMode === id;
-            const hasContent = Boolean(outputs[id]);
+            const hasContent =
+              id === 'flowchart' ? Boolean(flowchart) : Boolean(outputs[id]);
             const isBusy = streamingMode === id;
 
             return (
@@ -138,7 +186,11 @@ export function AiAssistantPanel({
                   borderColor: isActive ? 'var(--accent-emerald)' : 'var(--border-subtle)',
                   color: isActive ? 'var(--accent-emerald)' : 'var(--text-secondary)',
                 }}
-                title={disabled ? 'No commentaries available for this segment' : label}
+                title={
+                  disabled
+                    ? 'At least 2 commentaries are needed to compare'
+                    : label
+                }
               >
                 {isBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -157,8 +209,151 @@ export function AiAssistantPanel({
           })}
         </div>
 
-        {/* Active Study Output */}
-        {(activeText || isStreamingThis) && (
+        {/* Selectable Commentary Picker (when Compare tab is active) */}
+        {activeMode === 'compare' && commentaries.length >= 2 && (
+          <div
+            className="rounded-xl border p-3 space-y-2.5"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-semibold"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Choose 2 or more commentaries to compare:
+              </span>
+              <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                {selectedCompareRefs.length} selected
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto study-scroll pr-1">
+              {commentaries.map((comm) => {
+                const checked = selectedCompareRefs.includes(comm.ref);
+                const title = getCommentaryTitle(comm);
+                const dh = extractDivreiHamaschil(comm.he);
+                const shortDh = dh ? dh.slice(0, 22) + (dh.length > 22 ? '…' : '') : '';
+                return (
+                  <button
+                    key={comm.ref}
+                    type="button"
+                    onClick={() => toggleCompareRef(comm.ref)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: checked
+                        ? 'var(--accent-emerald-soft)'
+                        : 'var(--bg-elevated)',
+                      borderColor: checked
+                        ? 'var(--accent-emerald)'
+                        : 'var(--border-subtle)',
+                      color: checked ? 'var(--accent-emerald)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-shrink-0"
+                      style={{
+                        borderColor: checked
+                          ? 'var(--accent-emerald)'
+                          : 'var(--border-strong)',
+                        backgroundColor: checked ? 'var(--accent-emerald)' : 'transparent',
+                        color: '#ffffff',
+                      }}
+                    >
+                      {checked && <Check className="w-2.5 h-2.5" />}
+                    </span>
+                    <span className="font-medium">{title}</span>
+                    {shortDh && (
+                      <bdi dir="rtl" className="font-hebrew text-[11px] opacity-80">
+                        {shortDh}
+                      </bdi>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={selectedCompareRefs.length < 2 || streamingMode === 'compare'}
+                onClick={() => onRunMode('compare', true, selectedCompareRefs)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-opacity disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-emerald)' }}
+              >
+                {streamingMode === 'compare' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Layers className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {streamingMode === 'compare'
+                    ? 'Analyzing...'
+                    : `Compare Selected (${selectedCompareRefs.length})`}
+                </span>
+              </button>
+              {selectedCompareRefs.length < 2 && (
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Select at least 2
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Active Study Output: Flowchart Mode */}
+        {activeMode === 'flowchart' && (flowchart || isStreamingThis) && (
+          <div
+            className="rounded-xl border p-3.5 sm:p-4 space-y-3"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div
+              className="flex items-center justify-between gap-2 pb-2 border-b"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Sugya Flowchart
+              </span>
+              {isStreamingThis ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--accent-emerald)' }}>
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>Mapping שקלא וטריא...</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRunMode('flowchart', true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium hover:opacity-80 cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                  title="Regenerate flowchart"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
+
+            {flowchart ? (
+              <SugyaFlowchart data={flowchart} />
+            ) : (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
+                <span>Building visual flowchart of the סוגיא...</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Study Output: Text Modes */}
+        {activeMode !== 'flowchart' && (activeText || isStreamingThis) && (
           <div
             className="rounded-xl border p-3.5 sm:p-4 space-y-2"
             style={{
@@ -166,8 +361,14 @@ export function AiAssistantPanel({
               borderColor: 'var(--border-subtle)',
             }}
           >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-              <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div
+              className="flex items-center justify-between gap-2 pb-2 border-b"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <span
+                className="text-[11px] font-bold uppercase tracking-wider"
+                style={{ color: 'var(--text-muted)' }}
+              >
                 {MODE_META.find((m) => m.id === activeMode)?.label}
               </span>
               {isStreamingThis ? (
@@ -186,7 +387,13 @@ export function AiAssistantPanel({
               ) : (
                 <button
                   type="button"
-                  onClick={() => onRunMode(activeMode, true)}
+                  onClick={() =>
+                    onRunMode(
+                      activeMode,
+                      true,
+                      activeMode === 'compare' ? selectedCompareRefs : undefined
+                    )
+                  }
                   className="inline-flex items-center gap-1 text-[11px] font-medium hover:opacity-80 cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                   title="Regenerate"
@@ -198,7 +405,7 @@ export function AiAssistantPanel({
             </div>
 
             <div className={`ai-prose ${proseSizeClass}`}>
-              <ReactMarkdown>{activeText || 'Thinking...'}</ReactMarkdown>
+              <BidiMarkdown>{activeText || 'Analyzing...'}</BidiMarkdown>
             </div>
           </div>
         )}
@@ -227,7 +434,7 @@ export function AiAssistantPanel({
             dir="auto"
             value={termInput}
             onChange={(e) => setTermInput(e.target.value)}
-            placeholder='Define phrase in context (e.g. תנא היכא קאי, מאי טעמא)...'
+            placeholder="Define phrase in context (e.g. תנא היכא קאי, מאי טעמא)..."
             className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border text-xs sm:text-sm outline-none"
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -252,10 +459,14 @@ export function AiAssistantPanel({
               borderColor: 'var(--border-subtle)',
             }}
           >
-            <div className="font-hebrew font-bold text-base mb-1" dir="rtl" style={{ color: 'var(--accent)' }}>
+            <div
+              className="font-hebrew font-bold text-base mb-1"
+              dir="rtl"
+              style={{ color: 'var(--accent)' }}
+            >
               {termResult.term}
             </div>
-            <ReactMarkdown>{termResult.definition}</ReactMarkdown>
+            <BidiMarkdown>{termResult.definition}</BidiMarkdown>
           </div>
         )}
       </div>
@@ -321,7 +532,7 @@ export function AiAssistantPanel({
                   {turn.role === 'user' ? 'You' : 'Chavruta'}
                 </div>
                 <div className="ai-prose">
-                  <ReactMarkdown>{turn.content || '...'}</ReactMarkdown>
+                  <BidiMarkdown>{turn.content || '...'}</BidiMarkdown>
                 </div>
               </div>
             ))}

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import ReactMarkdown from 'react-markdown';
 import {
   ChevronDown,
   ChevronsDownUp,
@@ -23,6 +22,7 @@ import {
   getCommentaryTitle,
 } from '@/lib/sefaria';
 import { FocusedPanel, TextZoom } from './types';
+import { BidiMarkdown } from './BidiMarkdown';
 
 type FilterKind = 'all' | 'rashi' | 'tosafot' | 'rishonim' | 'acharonim' | 'english';
 
@@ -153,7 +153,7 @@ export function CommentaryPane({
                 e.stopPropagation();
                 toggleExpandAll();
               }}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold cursor-pointer hover:opacity-80"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium cursor-pointer hover:opacity-80"
               style={{ color: 'var(--text-secondary)' }}
               title={anyExpanded ? 'Collapse All' : 'Expand All'}
             >
@@ -201,14 +201,14 @@ export function CommentaryPane({
                 key={id}
                 type="button"
                 onClick={() => setFilter(id)}
-                className="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap border transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer"
                 style={{
                   backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-surface)',
                   borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
                   color: active ? 'var(--accent)' : 'var(--text-secondary)',
                 }}
               >
-                {label} <span className="opacity-70">({counts[id]})</span>
+                {label} <span className="opacity-65 text-[11px]">{counts[id]}</span>
               </button>
             );
           })}
@@ -231,140 +231,138 @@ export function CommentaryPane({
             return (
               <article
                 key={comm.ref}
-                className="rounded-xl border transition-all overflow-hidden"
+                className="rounded-xl border transition-colors overflow-hidden"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  borderColor: isExpanded ? 'var(--accent)' : 'var(--border-subtle)',
+                  borderColor: isExpanded ? 'var(--border-strong)' : 'var(--border-subtle)',
                 }}
               >
-                {/* Card Header (separate interactive controls, no nested buttons) */}
+                {/* Refined Editorial Card Header */}
                 <div
-                  className="flex items-start justify-between gap-2 p-3 sm:p-3.5"
+                  className="px-3.5 py-3 space-y-2"
                   style={{
                     backgroundColor: isExpanded ? 'var(--bg-elevated)' : 'transparent',
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedRefs((prev) => ({ ...prev, [comm.ref]: !prev[comm.ref] }))
-                    }
-                    className="flex-1 min-w-0 text-left flex flex-col gap-1 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className="text-xs font-extrabold uppercase tracking-wider"
-                        style={{ color: 'var(--accent)' }}
-                      >
-                        {title}
-                      </span>
-                      {comm.compDate && (
-                        <span
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded"
-                          style={{
-                            backgroundColor: 'var(--bg-muted)',
-                            color: 'var(--text-muted)',
-                          }}
-                        >
-                          c. {comm.compDate[0]} CE
-                        </span>
-                      )}
-                      {hasEnglish && (
-                        <span
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded"
-                          style={{
-                            backgroundColor: 'var(--accent-emerald-soft)',
-                            color: 'var(--accent-emerald)',
-                          }}
-                        >
-                          EN
-                        </span>
-                      )}
-                    </div>
-                    {dh && (
-                      <div
-                        dir="rtl"
-                        className="font-hebrew font-bold text-base leading-snug w-full text-right"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {dh}
-                      </div>
-                    )}
-                  </button>
-
-                  <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5 flex-wrap justify-end">
-                    {!hasEnglish && !hasAi && (
-                      <button
-                        type="button"
-                        disabled={isTranslating}
-                        onClick={() => {
-                          setExpandedRefs((prev) => ({ ...prev, [comm.ref]: true }));
-                          onAiTranslate(comm);
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-60"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          borderColor: 'var(--accent)',
-                          color: 'var(--accent)',
-                        }}
-                        title="Translate commentary with AI"
-                      >
-                        {isTranslating ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Sparkles className="w-3 h-3" />
-                        )}
-                        <span>{isTranslating ? 'Translating' : 'Translate'}</span>
-                      </button>
-                    )}
-
-                    {!hasExplanation && (
-                      <button
-                        type="button"
-                        disabled={isExplaining}
-                        onClick={() => {
-                          setExpandedRefs((prev) => ({ ...prev, [comm.ref]: true }));
-                          onAiExplain(comm);
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-60"
-                        style={{
-                          backgroundColor: 'var(--accent-emerald-soft)',
-                          borderColor: 'var(--accent-emerald)',
-                          color: 'var(--accent-emerald)',
-                        }}
-                        title="Explain commentary in context of the Gemara"
-                      >
-                        {isExplaining ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Lightbulb className="w-3 h-3" />
-                        )}
-                        <span>{isExplaining ? 'Explaining' : 'Explain'}</span>
-                      </button>
-                    )}
-
+                  <div className="flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         setExpandedRefs((prev) => ({ ...prev, [comm.ref]: !prev[comm.ref] }))
                       }
-                      className="p-1 rounded hover:opacity-75 cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                      aria-label={isExpanded ? 'Collapse commentary' : 'Expand commentary'}
+                      className="flex-1 min-w-0 text-left flex items-baseline gap-2 flex-wrap cursor-pointer"
                     >
-                      <ChevronDown
-                        className={`w-4 h-4 transition-transform duration-200 ${
-                          isExpanded ? 'rotate-180' : ''
-                        }`}
-                      />
+                      <span
+                        className="font-study-en font-semibold text-sm sm:text-[15px] tracking-tight"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {title}
+                      </span>
+                      {comm.compDate && (
+                        <span
+                          className="text-[11px] font-normal"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          · c. {comm.compDate[0]}
+                        </span>
+                      )}
+                      {hasEnglish && (
+                        <span
+                          className="text-[10px] font-medium"
+                          style={{ color: 'var(--accent-emerald)' }}
+                        >
+                          · English
+                        </span>
+                      )}
                     </button>
+
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {!hasEnglish && !hasAi && (
+                        <button
+                          type="button"
+                          disabled={isTranslating}
+                          onClick={() => {
+                            setExpandedRefs((prev) => ({ ...prev, [comm.ref]: true }));
+                            onAiTranslate(comm);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                          }}
+                          title="Translate commentary with AI"
+                        >
+                          {isTranslating ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3 h-3" />
+                          )}
+                          <span>{isTranslating ? 'Translating' : 'Translate'}</span>
+                        </button>
+                      )}
+
+                      {!hasExplanation && (
+                        <button
+                          type="button"
+                          disabled={isExplaining}
+                          onClick={() => {
+                            setExpandedRefs((prev) => ({ ...prev, [comm.ref]: true }));
+                            onAiExplain(comm);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-opacity hover:opacity-85 cursor-pointer disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--accent-emerald-soft)',
+                            color: 'var(--accent-emerald)',
+                          }}
+                          title="Explain commentary in context of the Gemara"
+                        >
+                          {isExplaining ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Lightbulb className="w-3 h-3" />
+                          )}
+                          <span>{isExplaining ? 'Explaining' : 'Explain'}</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedRefs((prev) => ({ ...prev, [comm.ref]: !prev[comm.ref] }))
+                        }
+                        className="p-1 rounded hover:opacity-75 cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                        aria-label={isExpanded ? 'Collapse commentary' : 'Expand commentary'}
+                      >
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
+
+                  {dh && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedRefs((prev) => ({ ...prev, [comm.ref]: !prev[comm.ref] }))
+                      }
+                      dir="rtl"
+                      className="w-full text-right font-hebrew font-medium text-base leading-snug block cursor-pointer"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <span className="text-xs ml-1.5 opacity-60">ד״ה</span>
+                      <span style={{ color: 'var(--text-primary)' }}>{dh}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Expanded Body */}
                 {isExpanded && (
                   <div
-                    className="px-3.5 sm:px-5 pb-4 pt-3 border-t space-y-3.5"
+                    className="px-4 sm:px-5 pb-4 pt-3.5 border-t space-y-3.5"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <div
@@ -390,17 +388,17 @@ export function CommentaryPane({
                         className={`p-3.5 rounded-xl border ai-prose ${enSizeClass}`}
                         style={{
                           backgroundColor: 'var(--bg-elevated)',
-                          borderColor: 'var(--border-strong)',
+                          borderColor: 'var(--border-subtle)',
                         }}
                       >
                         <div
-                          className="text-[10px] font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1"
+                          className="text-[10px] font-semibold uppercase tracking-wider mb-1.5 flex items-center gap-1"
                           style={{ color: 'var(--accent)' }}
                         >
                           <Sparkles className="w-3 h-3" />
                           <span>AI Translation</span>
                         </div>
-                        <ReactMarkdown>{aiTranslations[comm.ref]}</ReactMarkdown>
+                        <BidiMarkdown>{aiTranslations[comm.ref]}</BidiMarkdown>
                       </div>
                     )}
 
@@ -409,12 +407,12 @@ export function CommentaryPane({
                         className={`p-3.5 rounded-xl border ai-prose ${enSizeClass}`}
                         style={{
                           backgroundColor: 'var(--bg-elevated)',
-                          borderColor: 'var(--accent-emerald)',
+                          borderColor: 'var(--border-strong)',
                         }}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                           <div
-                            className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1"
+                            className="text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1"
                             style={{ color: 'var(--accent-emerald)' }}
                           >
                             {isExplaining ? (
@@ -437,9 +435,9 @@ export function CommentaryPane({
                             </button>
                           )}
                         </div>
-                        <ReactMarkdown>
+                        <BidiMarkdown>
                           {aiExplanations[comm.ref] || 'Analyzing commentary...'}
-                        </ReactMarkdown>
+                        </BidiMarkdown>
                       </div>
                     )}
                   </div>
@@ -450,7 +448,10 @@ export function CommentaryPane({
         ) : (
           <div className="py-16 text-center flex flex-col items-center gap-2.5">
             <ScrollText className="w-8 h-8 opacity-30" style={{ color: 'var(--text-muted)' }} />
-            <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <p
+              className="text-xs font-medium uppercase tracking-wider"
+              style={{ color: 'var(--text-muted)' }}
+            >
               {commentaries.length === 0
                 ? 'No commentaries for this segment'
                 : 'No commentaries match this filter'}

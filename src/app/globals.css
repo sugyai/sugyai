@@ -82,7 +82,12 @@ body {
   font-family: var(--font-serif-he), "Frank Ruhl Libre", serif;
   color: var(--accent);
   font-weight: 600;
-  padding-inline: 0.15em;
+  padding-inline: 0.12em;
+  unicode-bidi: isolate;
+}
+
+.ai-prose bdi {
+  unicode-bidi: isolate;
 }
 
 /* Custom prose styling for streamed AI markdown responses */

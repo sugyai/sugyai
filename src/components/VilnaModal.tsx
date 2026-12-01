@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   ExternalLink,
@@ -57,6 +57,10 @@ export function VilnaModal({
   const [activeSeg, setActiveSeg] = useState(selectedIndex);
   const [scale, setScale] = useState(1);
 
+  const gemaraRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const rashiRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const tosafotRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
   const parsed = useMemo(() => parseReferenceInput(data?.ref || refLabel), [data?.ref, refLabel]);
   const isAmudAlef = (parsed?.side ?? 'a') === 'a';
 
@@ -70,88 +74,156 @@ export function VilnaModal({
     };
   }, [data]);
 
+  const rashiMatchCount = useMemo(
+    () => rashiList.filter((i) => i.segmentIndex === activeSeg).length,
+    [rashiList, activeSeg]
+  );
+  const tosafotMatchCount = useMemo(
+    () => tosafotList.filter((i) => i.segmentIndex === activeSeg).length,
+    [tosafotList, activeSeg]
+  );
+
   if (!isOpen || !data) return null;
 
   const hebrewTractate = parsed ? `מסכת ${parsed.tractate.he}` : '';
   const hebrewDaf = parsed ? toHebrewDaf(parsed.daf, parsed.side) : '';
 
+  const selectAndGlide = (
+    segIndex: number,
+    source: 'gemara' | 'rashi' | 'tosafot'
+  ) => {
+    setActiveSeg(segIndex);
+    requestAnimationFrame(() => {
+      if (source !== 'gemara') {
+        gemaraRefs.current[segIndex]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+      if (source !== 'rashi') {
+        rashiRefs.current[segIndex]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+      if (source !== 'tosafot') {
+        tosafotRefs.current[segIndex]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }
+    });
+  };
+
   const renderCommentaryColumn = (
     heading: string,
     items: IndexedCommentary[],
-    sideLabel: string
-  ) => (
-    <div className="flex flex-col min-w-0">
-      <div
-        className="text-center pb-2 mb-3 border-b"
-        style={{ borderColor: 'var(--border-strong)' }}
-      >
+    sideLabel: string,
+    kind: 'rashi' | 'tosafot',
+    matchCount: number
+  ) => {
+    const refMap = kind === 'rashi' ? rashiRefs : tosafotRefs;
+    const seenSegments = new Set<number>();
+
+    return (
+      <div className="flex flex-col min-w-0 md:h-full md:min-h-0">
+        {/* Sticky Column Header with Active Match Indicator */}
         <div
-          className="font-hebrew font-bold text-base tracking-wide"
-          style={{ color: 'var(--text-primary)' }}
+          className="text-center pb-2.5 mb-2 border-b flex-shrink-0"
+          style={{ borderColor: 'var(--border-strong)' }}
         >
-          {heading}
+          <div
+            className="font-hebrew font-bold text-base tracking-wide"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {heading}
+          </div>
+          <div className="flex items-center justify-center gap-1.5 mt-0.5 flex-wrap">
+            <span
+              className="text-[10px] uppercase tracking-wider"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {sideLabel} ({items.length})
+            </span>
+            <span
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+              style={{
+                backgroundColor: matchCount > 0 ? 'var(--accent-soft)' : 'var(--bg-muted)',
+                color: matchCount > 0 ? 'var(--accent)' : 'var(--text-muted)',
+              }}
+            >
+              {matchCount > 0
+                ? `${matchCount} on Seg ${activeSeg + 1}`
+                : `None on Seg ${activeSeg + 1}`}
+            </span>
+          </div>
         </div>
-        <div
-          className="text-[10px] uppercase tracking-widest"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {sideLabel} ({items.length})
+
+        {/* Independent Scrollable Column */}
+        <div className="md:flex-1 md:overflow-y-auto study-scroll pl-1">
+          {items.length === 0 ? (
+            <p
+              className="text-xs italic text-center py-6"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              No {sideLabel} on this amud
+            </p>
+          ) : (
+            <div className="space-y-2.5 pb-4">
+              {items.map(({ comm, segmentIndex }, idx) => {
+                const highlighted = segmentIndex === activeSeg;
+                const isFirstForSegment = !seenSegments.has(segmentIndex);
+                seenSegments.add(segmentIndex);
+
+                return (
+                  <div
+                    key={`${comm.ref}-${idx}`}
+                    ref={(el) => {
+                      if (isFirstForSegment) {
+                        refMap.current[segmentIndex] = el;
+                      }
+                    }}
+                    onClick={() => selectAndGlide(segmentIndex, kind)}
+                    className="rounded-lg px-2.5 py-2 transition-colors cursor-pointer border"
+                    style={{
+                      backgroundColor: highlighted ? 'var(--bg-active)' : 'transparent',
+                      borderColor: highlighted ? 'var(--accent)' : 'transparent',
+                      fontSize: `${0.875 * scale}rem`,
+                    }}
+                  >
+                    <span
+                      className="inline-block text-[9px] font-mono ml-1.5 px-1 rounded align-middle"
+                      style={{
+                        backgroundColor: highlighted ? 'var(--accent)' : 'var(--bg-muted)',
+                        color: highlighted ? '#ffffff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {segmentIndex + 1}
+                    </span>
+                    <span
+                      className="font-hebrew leading-[1.75]"
+                      style={{ color: 'var(--text-primary)' }}
+                      dangerouslySetInnerHTML={{ __html: comm.he }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
+    );
+  };
 
-      {items.length === 0 ? (
-        <p
-          className="text-xs italic text-center py-6"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          No {sideLabel} on this amud
-        </p>
-      ) : (
-        <div className="space-y-2.5">
-          {items.map(({ comm, segmentIndex }, idx) => {
-            const highlighted = segmentIndex === activeSeg;
-            return (
-              <div
-                key={`${comm.ref}-${idx}`}
-                onClick={() => setActiveSeg(segmentIndex)}
-                className="rounded-lg px-2 py-1.5 transition-colors cursor-pointer border"
-                style={{
-                  backgroundColor: highlighted ? 'var(--bg-active)' : 'transparent',
-                  borderColor: highlighted ? 'var(--accent)' : 'transparent',
-                  fontSize: `${0.875 * scale}rem`,
-                }}
-              >
-                <span
-                  className="inline-block text-[9px] font-mono ml-1.5 px-1 rounded align-middle"
-                  style={{
-                    backgroundColor: highlighted ? 'var(--accent)' : 'var(--bg-muted)',
-                    color: highlighted ? '#ffffff' : 'var(--text-muted)',
-                  }}
-                >
-                  {segmentIndex + 1}
-                </span>
-                <span
-                  className="font-hebrew leading-[1.75]"
-                  style={{ color: 'var(--text-primary)' }}
-                  dangerouslySetInnerHTML={{ __html: comm.he }}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-
-  // In a classic Vilna Shas, Rashi is on the inner (spine) margin and Tosafot is on the outer margin:
+  // Classic Vilna Shas margin order:
   // Amud Alef (a): Right = Rashi, Center = Gemara, Left = Tosafot
   // Amud Bet  (b): Right = Tosafot, Center = Gemara, Left = Rashi
   const rightColumn = isAmudAlef
-    ? renderCommentaryColumn('רש״י', rashiList, 'Rashi')
-    : renderCommentaryColumn('תוספות', tosafotList, 'Tosafot');
+    ? renderCommentaryColumn('רש״י', rashiList, 'Rashi', 'rashi', rashiMatchCount)
+    : renderCommentaryColumn('תוספות', tosafotList, 'Tosafot', 'tosafot', tosafotMatchCount);
   const leftColumn = isAmudAlef
-    ? renderCommentaryColumn('תוספות', tosafotList, 'Tosafot')
-    : renderCommentaryColumn('רש״י', rashiList, 'Rashi');
+    ? renderCommentaryColumn('תוספות', tosafotList, 'Tosafot', 'tosafot', tosafotMatchCount)
+    : renderCommentaryColumn('רש״י', rashiList, 'Rashi', 'rashi', rashiMatchCount);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6">
@@ -182,7 +254,7 @@ export function VilnaModal({
                 Tzuras HaDaf · {data.ref || refLabel}
               </h3>
               <p className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Click any segment, רש״י, or תוספות to cross-highlight · Seg {activeSeg + 1} selected
+                Click any segment, רש״י, or תוספות to auto-scroll &amp; highlight · Seg {activeSeg + 1}
               </p>
             </div>
           </div>
@@ -281,11 +353,11 @@ export function VilnaModal({
           </div>
         </div>
 
-        {/* Scrollable Vilna Page Canvas */}
-        <div className="flex-1 overflow-y-auto study-scroll p-3 sm:p-6">
+        {/* Vilna Page Frame (Independent 3-Column Scroll on Desktop, Stacked Scroll on Mobile) */}
+        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-2.5 sm:p-4">
           <div
             dir="rtl"
-            className="mx-auto max-w-5xl rounded-xl border-2 shadow-lg p-4 sm:p-8"
+            className="mx-auto max-w-5xl md:h-full rounded-xl border-2 shadow-lg p-4 sm:p-6 flex flex-col min-h-0"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
@@ -293,7 +365,7 @@ export function VilnaModal({
           >
             {/* Traditional Vilna Running Header */}
             <div
-              className="flex items-baseline justify-between pb-3 mb-5 border-b-2"
+              className="flex items-baseline justify-between pb-3 mb-4 border-b-2 flex-shrink-0"
               style={{ borderColor: 'var(--border-strong)' }}
             >
               <span
@@ -317,17 +389,20 @@ export function VilnaModal({
               </span>
             </div>
 
-            {/* 3-Column Traditional Vilna Grid (RTL: Right -> Center -> Left) */}
-            <div className="grid grid-cols-1 md:grid-cols-[1fr_1.45fr_1fr] gap-5 sm:gap-6 items-start">
-              {/* Right Column (Inner on Alef = Rashi; Outer on Bet = Tosafot) */}
-              <div className="order-2 md:order-1 md:border-l md:pl-5" style={{ borderColor: 'var(--border-subtle)' }}>
+            {/* 3-Column Traditional Vilna Grid with Independent Column Scrolling */}
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_1.45fr_1fr] gap-5 flex-1 md:min-h-0">
+              {/* Right Column */}
+              <div
+                className="order-2 md:order-1 md:border-l md:pl-4 md:h-full md:min-h-0"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 {rightColumn}
               </div>
 
               {/* Center Column: Gemara */}
-              <div className="order-1 md:order-2">
+              <div className="order-1 md:order-2 flex flex-col min-w-0 md:h-full md:min-h-0">
                 <div
-                  className="text-center pb-2 mb-3 border-b"
+                  className="text-center pb-2.5 mb-2 border-b flex-shrink-0"
                   style={{ borderColor: 'var(--border-strong)' }}
                 >
                   <div
@@ -337,20 +412,23 @@ export function VilnaModal({
                     גמרא
                   </div>
                   <div
-                    className="text-[10px] uppercase tracking-widest"
+                    className="text-[10px] uppercase tracking-wider"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     Main Text ({data.he.length} segments)
                   </div>
                 </div>
 
-                <div className="space-y-2">
+                <div className="md:flex-1 md:overflow-y-auto study-scroll pl-1 space-y-2 pb-4">
                   {data.he.map((line, index) => {
                     const highlighted = index === activeSeg;
                     return (
                       <div
                         key={index}
-                        onClick={() => setActiveSeg(index)}
+                        ref={(el) => {
+                          gemaraRefs.current[index] = el;
+                        }}
+                        onClick={() => selectAndGlide(index, 'gemara')}
                         className="rounded-lg px-2.5 py-2 transition-colors cursor-pointer border"
                         style={{
                           backgroundColor: highlighted ? 'var(--bg-active)' : 'transparent',
@@ -378,8 +456,11 @@ export function VilnaModal({
                 </div>
               </div>
 
-              {/* Left Column (Outer on Alef = Tosafot; Inner on Bet = Rashi) */}
-              <div className="order-3 md:border-r md:pr-5" style={{ borderColor: 'var(--border-subtle)' }}>
+              {/* Left Column */}
+              <div
+                className="order-3 md:border-r md:pr-4 md:h-full md:min-h-0"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
                 {leftColumn}
               </div>
             </div>
