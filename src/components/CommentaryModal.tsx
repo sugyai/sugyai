@@ -17,6 +17,14 @@ import {
   getCommentaryTitle,
   stripHtml,
 } from '@/lib/sefaria';
+import {
+  copyCommentaryBundle,
+  copyHebrewRich,
+  copyMarkdownRich,
+  copyRichText,
+  markdownToHtml,
+  markdownToPlainText,
+} from '@/lib/clipboard';
 import { BidiMarkdown } from './BidiMarkdown';
 
 interface CommentaryModalProps {
@@ -49,44 +57,41 @@ export function CommentaryModal({
   const title = getCommentaryTitle(comm);
   const dh = extractDivreiHamaschil(comm.he);
   const hasSefariaEn = Boolean(comm.text && comm.text.length > 0);
-  const plainHe = stripHtml(comm.he);
-  const plainTranslation = [
-    hasSefariaEn ? stripHtml(comm.text) : '',
-    aiTranslation || '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const hasTranslation = hasSefariaEn || Boolean(aiTranslation);
 
-  const handleCopy = async (target: CopyTarget, content: string) => {
-    if (!content.trim()) return;
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopiedTarget(target);
-      setTimeout(() => {
-        setCopiedTarget((curr) => (curr === target ? null : curr));
-      }, 1800);
-    } catch {
-      // Clipboard API unavailable
-    }
+  const runCopy = async (target: CopyTarget, action: () => Promise<boolean>) => {
+    const ok = await action();
+    if (!ok) return;
+    setCopiedTarget(target);
+    setTimeout(() => {
+      setCopiedTarget((curr) => (curr === target ? null : curr));
+    }, 1800);
   };
 
-  const buildCopyAllText = () => {
-    const sections: string[] = [`${title} (${comm.ref})`, plainHe];
-    if (plainTranslation) {
-      sections.push(`Translation:\n${plainTranslation}`);
+  const handleCopyTranslation = () => {
+    const htmlParts: string[] = [];
+    const plainParts: string[] = [];
+    if (hasSefariaEn) {
+      htmlParts.push(`<div style="margin-bottom:8px;line-height:1.6;">${comm.text}</div>`);
+      plainParts.push(stripHtml(comm.text));
     }
-    if (aiExplanation) {
-      sections.push(`Explanation:\n${aiExplanation}`);
+    if (aiTranslation) {
+      htmlParts.push(markdownToHtml(aiTranslation));
+      plainParts.push(markdownToPlainText(aiTranslation));
     }
-    return sections.join('\n\n');
+    return copyRichText(htmlParts.join(''), plainParts.join('\n\n'));
   };
 
-  const renderCopyButton = (target: CopyTarget, label: string, content: string) => {
+  const renderCopyButton = (
+    target: CopyTarget,
+    label: string,
+    action: () => Promise<boolean>
+  ) => {
     const isCopied = copiedTarget === target;
     return (
       <button
         type="button"
-        onClick={() => void handleCopy(target, content)}
+        onClick={() => void runCopy(target, action)}
         className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors cursor-pointer hover:opacity-85"
         style={{
           backgroundColor: isCopied ? 'var(--accent-emerald-soft)' : 'var(--bg-surface)',
@@ -182,7 +187,16 @@ export function CommentaryModal({
               </button>
             )}
 
-            {renderCopyButton('all', 'Copy All', buildCopyAllText())}
+            {renderCopyButton('all', 'Copy All', () =>
+              copyCommentaryBundle({
+                title,
+                ref: comm.ref,
+                heHtml: comm.he,
+                sefariaEnHtml: hasSefariaEn ? comm.text : undefined,
+                aiTranslation,
+                aiExplanation,
+              })
+            )}
 
             <button
               type="button"
@@ -213,7 +227,7 @@ export function CommentaryModal({
               >
                 Original Text {dh ? '· ד״ה' : ''}
               </span>
-              {renderCopyButton('he', 'Copy Text', plainHe)}
+              {renderCopyButton('he', 'Copy Text', () => copyHebrewRich(comm.he))}
             </div>
             <div
               dir="rtl"
@@ -246,8 +260,8 @@ export function CommentaryModal({
                         : 'AI Translation'}
                   </span>
                 </div>
-                {plainTranslation &&
-                  renderCopyButton('translation', 'Copy Translation', plainTranslation)}
+                {hasTranslation &&
+                  renderCopyButton('translation', 'Copy Translation', handleCopyTranslation)}
               </div>
 
               {hasSefariaEn && (
@@ -295,7 +309,9 @@ export function CommentaryModal({
                 <div className="flex items-center gap-1.5">
                   {aiExplanation &&
                     !isExplaining &&
-                    renderCopyButton('explanation', 'Copy Explanation', aiExplanation)}
+                    renderCopyButton('explanation', 'Copy Explanation', () =>
+                      copyMarkdownRich(aiExplanation)
+                    )}
                   {!isExplaining && (
                     <button
                       type="button"

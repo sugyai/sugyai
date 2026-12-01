@@ -23,8 +23,12 @@ import {
   deTransliterate,
   extractDivreiHamaschil,
   getCommentaryTitle,
-  stripHtml,
 } from '@/lib/sefaria';
+import {
+  copyHebrewRich,
+  copyMarkdownRich,
+  copySefariaEnglishRich,
+} from '@/lib/clipboard';
 import { FocusedPanel, TextZoom } from './types';
 import { BidiMarkdown } from './BidiMarkdown';
 
@@ -74,17 +78,13 @@ export function CommentaryPane({
   const [expandedRefs, setExpandedRefs] = useState<Record<string, boolean>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const handleCopy = async (key: string, content: string) => {
-    if (!content.trim()) return;
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopiedKey(key);
-      setTimeout(() => {
-        setCopiedKey((curr) => (curr === key ? null : curr));
-      }, 1600);
-    } catch {
-      // Clipboard API unavailable
-    }
+  const runCopy = async (key: string, action: () => Promise<boolean>) => {
+    const ok = await action();
+    if (!ok) return;
+    setCopiedKey(key);
+    setTimeout(() => {
+      setCopiedKey((curr) => (curr === key ? null : curr));
+    }, 1600);
   };
 
   const counts = useMemo(() => {
@@ -407,7 +407,7 @@ export function CommentaryPane({
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => void handleCopy(`${comm.ref}:he`, stripHtml(comm.he))}
+                            onClick={() => void runCopy(`${comm.ref}:he`, () => copyHebrewRich(comm.he))}
                             className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
                             style={{
                               color:
@@ -457,7 +457,9 @@ export function CommentaryPane({
                           <button
                             type="button"
                             onClick={() =>
-                              void handleCopy(`${comm.ref}:en`, stripHtml(comm.text))
+                              void runCopy(`${comm.ref}:en`, () =>
+                                copySefariaEnglishRich(comm.text)
+                              )
                             }
                             className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
                             style={{
@@ -502,7 +504,9 @@ export function CommentaryPane({
                           <button
                             type="button"
                             onClick={() =>
-                              void handleCopy(`${comm.ref}:ai-tr`, aiTranslations[comm.ref])
+                              void runCopy(`${comm.ref}:ai-tr`, () =>
+                                copyMarkdownRich(aiTranslations[comm.ref])
+                              )
                             }
                             className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
                             style={{
@@ -550,7 +554,9 @@ export function CommentaryPane({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    void handleCopy(`${comm.ref}:exp`, aiExplanations[comm.ref])
+                                    void runCopy(`${comm.ref}:exp`, () =>
+                                      copyMarkdownRich(aiExplanations[comm.ref])
+                                    )
                                   }
                                   className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
                                   style={{
