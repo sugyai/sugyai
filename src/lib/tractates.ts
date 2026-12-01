@@ -162,3 +162,29 @@ export function getHebrewBooksUrl(ref: string): string | null {
   const dafParam = parsed.side === 'b' ? `${parsed.daf}b` : `${parsed.daf}`;
   return `https://hebrewbooks.org/shas.aspx?mesechta=${parsed.tractate.hbId}&daf=${dafParam}`;
 }
+
+const HEB_ONES = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+const HEB_TENS = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+const HEB_HUNDREDS = ['', 'ק', 'ר', 'ש', 'ת'];
+
+export function toHebrewDaf(daf: number, side: 'a' | 'b'): string {
+  if (daf <= 0 || daf > 499) return `${daf}${side}`;
+  const hundreds = Math.floor(daf / 100);
+  const rem = daf % 100;
+
+  let letters = HEB_HUNDREDS[hundreds] || '';
+  if (rem === 15) {
+    letters += 'טו';
+  } else if (rem === 16) {
+    letters += 'טז';
+  } else {
+    letters += (HEB_TENS[Math.floor(rem / 10)] || '') + (HEB_ONES[rem % 10] || '');
+  }
+
+  const formatted =
+    letters.length > 1
+      ? `${letters.slice(0, -1)}״${letters.slice(-1)}`
+      : `${letters}׳`;
+
+  return `${formatted}${side === 'a' ? '.' : ':'}`;
+}

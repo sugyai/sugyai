@@ -103,6 +103,19 @@ export function extractDivreiHamaschil(he: string | string[]): string {
   return '';
 }
 
+export function isDirectPageCommentary(comm: SefariaCommentary): boolean {
+  return comm.category === 'Commentary';
+}
+
+export function getCommentarySegmentIndex(comm: SefariaCommentary): number | null {
+  const source = comm.anchorRef || comm.anchor;
+  if (!source) return null;
+  const match = source.match(/:(\d+)(?:-\d+)?$/);
+  if (!match) return null;
+  const num = parseInt(match[1], 10);
+  return Number.isNaN(num) || num < 1 ? null : num - 1;
+}
+
 export function getCommentaryTitle(comm: SefariaCommentary): string {
   if (comm.collectiveTitle) {
     return typeof comm.collectiveTitle === 'string'
@@ -113,9 +126,11 @@ export function getCommentaryTitle(comm: SefariaCommentary): string {
 }
 
 export function classifyCommentary(comm: SefariaCommentary): CommentaryCategory {
-  const title = getCommentaryTitle(comm).toLowerCase();
-  if (title.includes('rashi') && !title.includes('maharsha')) return 'rashi';
-  if (title.includes('tosafot') || title.includes('tosafos')) return 'tosafot';
+  const title = getCommentaryTitle(comm).trim().toLowerCase();
+  if (comm.category === 'Commentary') {
+    if (title === 'rashi') return 'rashi';
+    if (title === 'tosafot') return 'tosafot';
+  }
   if (comm.compDate && comm.compDate[0] < 1500) return 'rishonim';
   if (comm.compDate && comm.compDate[0] >= 1500) return 'acharonim';
   return 'other';

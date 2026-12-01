@@ -20,11 +20,13 @@ import {
 import {
   SefariaCommentary,
   SefariaTextResponse,
+  classifyCommentary,
   deTransliterate,
   fetchDafYomiRef,
   getCommentaryTitle,
   getHebrewBooksUrl,
   getTalmudText,
+  isDirectPageCommentary,
   isValidRef,
   prefetchTalmudText,
   stripHtml,
@@ -303,12 +305,11 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       const segmentRef = `${normalizedRef}:${segmentNum}`;
 
       return data.commentary.filter((c) => {
+        if (!isDirectPageCommentary(c)) return false;
         const matchesAnchorRef = c.anchorRef === segmentRef;
         const matchesExpanded = c.anchorRefExpanded?.includes(segmentRef);
         const matchesAnchor = c.anchor === segmentRef || c.anchor?.startsWith(segmentRef);
-        const excluded =
-          c.category === 'Tanakh' || c.category === 'Talmud' || c.category === 'Mishnah';
-        return (matchesAnchorRef || matchesExpanded || matchesAnchor) && !excluded;
+        return matchesAnchorRef || matchesExpanded || matchesAnchor;
       });
     },
     [data]
@@ -338,9 +339,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       .slice(selectedIndex + 1, selectedIndex + 3)
       .map((s) => stripHtml(s));
 
-    const rashiItems = segmentCommentaries.filter((c) =>
-      getCommentaryTitle(c).toLowerCase().includes('rashi')
-    );
+    const rashiItems = segmentCommentaries.filter((c) => classifyCommentary(c) === 'rashi');
     const rashiText = rashiItems.map((c) => stripHtml(c.he)).join(' | ').slice(0, 1500);
 
     const commentariesSummary = segmentCommentaries
@@ -652,7 +651,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         hasNext={Boolean(nextRef)}
         isBookmarked={isBookmarked}
         loadingDafYomi={loadingDafYomi}
-        hasHbPdf={Boolean(hbPdfUrl)}
+        hasHbPdf={Boolean(data)}
         theme={theme}
         textZoom={textZoom}
         onOpenPicker={() => setShowPicker(true)}
@@ -1064,12 +1063,17 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         />
       )}
 
-      <VilnaModal
-        isOpen={showVilnaModal}
-        refLabel={data?.ref || currentRef}
-        hbUrl={hbPdfUrl}
-        onClose={() => setShowVilnaModal(false)}
-      />
+      {showVilnaModal && (
+        <VilnaModal
+          isOpen={showVilnaModal}
+          refLabel={data?.ref || currentRef}
+          data={data}
+          selectedIndex={selectedIndex}
+          hbUrl={hbPdfUrl}
+          onClose={() => setShowVilnaModal(false)}
+          onSelectSegment={(idx) => setSelectedIndex(idx)}
+        />
+      )}
     </div>
   );
 }

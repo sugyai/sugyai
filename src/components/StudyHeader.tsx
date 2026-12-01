@@ -194,10 +194,10 @@ export function StudyHeader({
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-secondary)',
             }}
-            title="View Original Vilna Page (HebrewBooks)"
+            title="Open Full Tzuras HaDaf (Vilna Layout)"
           >
             <FileText className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-            <span className="hidden sm:inline">Vilna</span>
+            <span className="hidden sm:inline">Tzuras HaDaf</span>
           </button>
         )}
 
