@@ -40,11 +40,12 @@ interface AiRequestBody {
   stream?: boolean;
 }
 
-const SYSTEM_RULES = `You are a scholarly, lucid Talmud (Bavli) study partner (חברותא) and translator.
-CRITICAL TERMINOLOGY RULES:
+const SYSTEM_RULES = `You are a concise, scholarly Talmud (Bavli) translator and commentator.
+CRITICAL RULES:
 1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
 2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
-3. Be clear, accurate, and grounded directly in the provided text and context. Avoid filler.`;
+3. NEVER include greetings, roleplay, preambles, or meta-commentary (e.g. no "Greetings", "Sure", "Here is the translation", "Let's dive in", or "adhering to your rules"). Begin immediately with the requested content.
+4. Be accurate and grounded directly in the provided text and context.`;
 
 function formatSurroundingBlock(surrounding?: SurroundingContext): string {
   if (!surrounding) return '';
@@ -80,6 +81,7 @@ function buildPrompt(body: AiRequestBody): string | null {
 Task: Translate the following Talmudic commentary or text (Hebrew/Aramaic) into clear, modern English.
 - Provide a COMPLETE and exhaustive translation without omitting any clause.
 - Maintain logical flow and clarify elliptical Aramaic/Hebrew phrasing smoothly in brackets when helpful.
+- Output ONLY the translated text itself. Do NOT add any title, heading, label (such as "Translation of רש"י:"), greeting, preamble, or closing note.
 
 Location / Source: ${context}
 Text to translate:
@@ -153,7 +155,7 @@ Full segment for context:
           : '';
       return `${SYSTEM_RULES}
 
-Task: Answer the student's question as an insightful חברותא grounded in the active segment and context. Be direct, thorough, and cite the relevant words from the text.
+Task: Directly answer the user's question grounded in the active segment and context. Be thorough, cite the relevant words from the text, and do not include any greeting or preamble.
 
 Location: ${context}
 Active segment:
