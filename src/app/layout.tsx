@@ -1,20 +1,42 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import {
+  Plus_Jakarta_Sans,
+  Newsreader,
+  Frank_Ruhl_Libre,
+  Geist_Mono,
+} from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-sans-ui",
   subsets: ["latin"],
 });
 
+const newsreader = Newsreader({
+  variable: "--font-serif-en",
+  subsets: ["latin"],
+});
+
+const frankRuhl = Frank_Ruhl_Libre({
+  variable: "--font-serif-he",
+  subsets: ["hebrew", "latin"],
+});
+
 const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+  variable: "--font-mono-ui",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "Talmudic Study Assistant",
-  description: "Interactive Talmudic text and AI-powered translations",
+  title: "SugyAI — Talmudic Study Assistant",
+  description:
+    "Modern, Sugya-aware Talmud study interface with Sefaria texts, commentaries, and streaming AI insights.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
 };
 
 export default function RootLayout({
@@ -25,9 +47,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      data-theme="parchment"
+      className={`${plusJakarta.variable} ${newsreader.variable} ${frankRuhl.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full h-full flex flex-col font-sans selection:bg-amber-200/70 selection:text-amber-950">
+        {children}
+      </body>
     </html>
   );
 }

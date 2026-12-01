@@ -1,189 +1,240 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
-import { getTalmudText, SefariaTextResponse, SefariaCommentary, deTransliterate, extractDivreiHamaschil, getHebrewBooksUrl, isValidRef, TRACTATE_MAX_DAF } from '@/lib/sefaria';
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-
-// Comprehensive tractates for the picker
-const ALL_TRACTATES = [
-  { 
-    seder: 'Zeraim (Seeds)',
-    items: [
-      { id: 'Berakhot', en: 'Berakhot', he: 'ברכות' }
-    ]
-  },
-  {
-    seder: 'Moed (Festivals)',
-    items: [
-      { id: 'Shabbat', en: 'Shabbat', he: 'שבת' },
-      { id: 'Eruvin', en: 'Eruvin', he: 'עירובין' },
-      { id: 'Pesachim', en: 'Pesachim', he: 'פסחים' },
-      { id: 'Shekalim', en: 'Shekalim', he: 'שקלים' },
-      { id: 'Yoma', en: 'Yoma', he: 'יומא' },
-      { id: 'Sukkah', en: 'Sukkah', he: 'סוכה' },
-      { id: 'Beitzah', en: 'Beitzah', he: 'ביצה' },
-      { id: 'Rosh_Hashanah', en: 'Rosh Hashanah', he: 'ראש השנה' },
-      { id: 'Taanit', en: 'Taanit', he: 'תענית' },
-      { id: 'Megillah', en: 'Megillah', he: 'מגילה' },
-      { id: 'Moed_Katan', en: 'Moed Katan', he: 'מועד קטן' },
-      { id: 'Chagigah', en: 'Chagigah', he: 'חגיגה' }
-    ]
-  },
-  {
-    seder: 'Nashim (Women)',
-    items: [
-      { id: 'Yevamot', en: 'Yevamot', he: 'יבמות' },
-      { id: 'Ketubot', en: 'Ketubot', he: 'כתובות' },
-      { id: 'Nedarim', en: 'Nedarim', he: 'נדרים' },
-      { id: 'Nazir', en: 'Nazir', he: 'נזיר' },
-      { id: 'Sotah', en: 'Sotah', he: 'סוטה' },
-      { id: 'Gittin', en: 'Gittin', he: 'גיטין' },
-      { id: 'Kiddushin', en: 'Kiddushin', he: 'קידושין' }
-    ]
-  },
-  {
-    seder: 'Nezikin (Damages)',
-    items: [
-      { id: 'Bava_Kamma', en: 'Bava Kamma', he: 'בבא קמא' },
-      { id: 'Bava_Metzia', en: 'Bava Metzia', he: 'בבא מציעא' },
-      { id: 'Bava_Batra', en: 'Bava Batra', he: 'בבא בתרא' },
-      { id: 'Sanhedrin', en: 'Sanhedrin', he: 'סנהדרין' },
-      { id: 'Makkot', en: 'Makkot', he: 'מכות' },
-      { id: 'Shevuot', en: 'Shevuot', he: 'שבועות' },
-      { id: 'Eduyot', en: 'Eduyot', he: 'עדיות' },
-      { id: 'Avodah_Zarah', en: 'Avodah Zarah', he: 'עבודה זרה' },
-      { id: 'Avot', en: 'Avot', he: 'אבות' },
-      { id: 'Horayot', en: 'Horayot', he: 'הוריות' }
-    ]
-  },
-  {
-    seder: 'Kodashim (Holy Things)',
-    items: [
-      { id: 'Zevachim', en: 'Zevachim', he: 'זבחים' },
-      { id: 'Menachot', en: 'Menachot', he: 'מנחות' },
-      { id: 'Chullin', en: 'Chullin', he: 'חולין' },
-      { id: 'Bekhorot', en: 'Bekhorot', he: 'בכורות' },
-      { id: 'Arakhin', en: 'Arakhin', he: 'ערכין' },
-      { id: 'Temurah', en: 'Temurah', he: 'תמורה' },
-      { id: 'Keritot', en: 'Keritot', he: 'כריתות' },
-      { id: 'Meilah', en: 'Meilah', he: 'מעילה' },
-      { id: 'Tamid', en: 'Tamid', he: 'תמיד' },
-      { id: 'Middot', en: 'Middot', he: 'מידות' },
-      { id: 'Kinnim', en: 'Kinnim', he: 'קינים' }
-    ]
-  },
-  {
-    seder: 'Tohorot (Purities)',
-    items: [
-      { id: 'Niddah', en: 'Niddah', he: 'נידה' }
-    ]
-  }
-];
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  SefariaCommentary,
+  SefariaTextResponse,
+  deTransliterate,
+  fetchDafYomiRef,
+  getCommentaryTitle,
+  getHebrewBooksUrl,
+  getTalmudText,
+  isValidRef,
+  prefetchTalmudText,
+  stripHtml,
+} from '@/lib/sefaria';
+import { getAdjacentRef, normalizeRef } from '@/lib/tractates';
+import { streamAiAction } from '@/lib/aiStream';
+import {
+  AiStudyMode,
+  ChatTurn,
+  FocusedPanel,
+  MobileTab,
+  StudyBookmark,
+  SurroundingContextPayload,
+  TextZoom,
+  ThemeMode,
+} from './types';
+import { StudyHeader } from './StudyHeader';
+import { ReferenceModal } from './ReferenceModal';
+import { AiAssistantPanel } from './AiAssistantPanel';
+import { CommentaryPane } from './CommentaryPane';
+import { VilnaModal } from './VilnaModal';
 
 interface TalmudViewerProps {
   initialRef?: string;
-  onInteract?: () => void;
 }
 
-export default function TalmudViewer({ initialRef = 'Berakhot 2a', onInteract }: TalmudViewerProps) {
+const emptySubscribe = () => () => {};
+
+function useIsClient(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
+const STORAGE_KEYS = {
+  ref: 'sugyai_current_ref',
+  theme: 'sugyai_theme',
+  zoom: 'sugyai_zoom',
+  bookmarks: 'sugyai_bookmarks',
+  history: 'sugyai_history',
+  aiCache: 'sugyai_ai_translations',
+} as const;
+
+export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewerProps) {
+  const isClient = useIsClient();
+
   const [currentRef, setCurrentRef] = useState(initialRef);
-  const [isMounted, setIsMounted] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [data, setData] = useState<SefariaTextResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Study preferences
+  const [theme, setTheme] = useState<ThemeMode>('parchment');
+  const [textZoom, setTextZoom] = useState<TextZoom>('md');
+  const [bookmarks, setBookmarks] = useState<StudyBookmark[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+
+  // Layout state
+  const [activeTab, setActiveTab] = useState<MobileTab>('gemara');
+  const [focusedPanel, setFocusedPanel] = useState<FocusedPanel>('none');
+  const [showPicker, setShowPicker] = useState(false);
+  const [showVilnaModal, setShowVilnaModal] = useState(false);
+  const [loadingDafYomi, setLoadingDafYomi] = useState(false);
+
+  // AI state (persisted commentary translations + rich segment modes)
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
+  const [translatingRefs, setTranslatingRefs] = useState<Record<string, boolean>>({});
+  const [segmentModes, setSegmentModes] = useState<
+    Record<string, Partial<Record<AiStudyMode, string>>>
+  >({});
+  const [streamingModeBySegment, setStreamingModeBySegment] = useState<
+    Record<string, AiStudyMode | null>
+  >({});
+  const [termLookups, setTermLookups] = useState<
+    Record<string, { term: string; definition: string }>
+  >({});
+  const [definingTerm, setDefiningTerm] = useState(false);
+  const [chatBySegment, setChatBySegment] = useState<Record<string, ChatTurn[]>>({});
+  const [chatStreamingSegment, setChatStreamingSegment] = useState<string | null>(null);
 
-  // Initial load from URL and localStorage
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const hydratedRef = useRef(false);
+
+  // Hydrate URL + localStorage asynchronously once on client mount
   useEffect(() => {
-    setIsMounted(true);
-    
-    // 1. Check URL for ref
-    const params = new URLSearchParams(window.location.search);
-    const urlRef = params.get('ref');
-    
-    // 2. Check localStorage for ref
-    const savedRef = localStorage.getItem('sugyai_current_ref');
-    
-    if (urlRef && isValidRef(urlRef)) {
-      setCurrentRef(urlRef);
-    } else if (savedRef && isValidRef(savedRef)) {
-      setCurrentRef(savedRef);
-    } else {
-      setCurrentRef(initialRef);
-    }
+    let cancelled = false;
+    async function hydrate() {
+      await Promise.resolve();
+      if (cancelled) return;
 
-    // 3. Load AI translations
-    const savedTranslations = localStorage.getItem('sugyai_ai_translations');
-    if (savedTranslations) {
-      try {
-        setAiTranslations(JSON.parse(savedTranslations));
-      } catch (e) {
-        console.error('Failed to parse saved translations', e);
+      const params = new URLSearchParams(window.location.search);
+      const urlRef = params.get('ref');
+      const urlSeg = params.get('seg');
+      const savedRef = localStorage.getItem(STORAGE_KEYS.ref);
+
+      if (urlRef && isValidRef(urlRef)) {
+        setCurrentRef(normalizeRef(urlRef));
+      } else if (savedRef && isValidRef(savedRef)) {
+        setCurrentRef(normalizeRef(savedRef));
       }
-    }
-  }, [initialRef]);
 
-  // Sync currentRef to URL and localStorage
+      if (urlSeg) {
+        const parsedSeg = parseInt(urlSeg, 10);
+        if (!Number.isNaN(parsedSeg) && parsedSeg > 0) {
+          setSelectedIndex(parsedSeg - 1);
+        }
+      }
+
+      const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
+      if (savedTheme === 'parchment' || savedTheme === 'light' || savedTheme === 'dark') {
+        setTheme(savedTheme);
+      }
+
+      const savedZoom = localStorage.getItem(STORAGE_KEYS.zoom);
+      if (savedZoom === 'sm' || savedZoom === 'md' || savedZoom === 'lg') {
+        setTextZoom(savedZoom);
+      }
+
+      try {
+        const rawBookmarks = localStorage.getItem(STORAGE_KEYS.bookmarks);
+        if (rawBookmarks) setBookmarks(JSON.parse(rawBookmarks) as StudyBookmark[]);
+      } catch {
+        // Ignore malformed localStorage
+      }
+
+      try {
+        const rawHistory = localStorage.getItem(STORAGE_KEYS.history);
+        if (rawHistory) setHistory(JSON.parse(rawHistory) as string[]);
+      } catch {
+        // Ignore malformed localStorage
+      }
+
+      try {
+        const rawAi = localStorage.getItem(STORAGE_KEYS.aiCache);
+        if (rawAi) setAiTranslations(JSON.parse(rawAi) as Record<string, string>);
+      } catch {
+        // Ignore malformed localStorage
+      }
+
+      hydratedRef.current = true;
+    }
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Apply theme to <html>
   useEffect(() => {
-    if (!isMounted || !isValidRef(currentRef)) return;
-    
-    // Save to localStorage
-    localStorage.setItem('sugyai_current_ref', currentRef);
-    
-    // Update URL
+    if (!isClient) return;
+    document.documentElement.setAttribute('data-theme', theme);
+    if (hydratedRef.current) {
+      localStorage.setItem(STORAGE_KEYS.theme, theme);
+    }
+  }, [theme, isClient]);
+
+  // Persist zoom, bookmarks, history, AI cache
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current) return;
+    localStorage.setItem(STORAGE_KEYS.zoom, textZoom);
+  }, [textZoom, isClient]);
+
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current) return;
+    localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify(bookmarks));
+  }, [bookmarks, isClient]);
+
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current) return;
+    localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(history));
+  }, [history, isClient]);
+
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current) return;
+    localStorage.setItem(STORAGE_KEYS.aiCache, JSON.stringify(aiTranslations));
+  }, [aiTranslations, isClient]);
+
+  // Sync ref & segment to URL + localStorage
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current || !isValidRef(currentRef)) return;
+    localStorage.setItem(STORAGE_KEYS.ref, currentRef);
     const url = new URL(window.location.href);
     if (currentRef !== initialRef) {
       url.searchParams.set('ref', currentRef);
     } else {
       url.searchParams.delete('ref');
     }
+    if (selectedIndex > 0) {
+      url.searchParams.set('seg', String(selectedIndex + 1));
+    } else {
+      url.searchParams.delete('seg');
+    }
     window.history.replaceState({}, '', url.toString());
-  }, [currentRef, initialRef, isMounted]);
+  }, [currentRef, selectedIndex, initialRef, isClient]);
 
-  // Save AI translations whenever they change
+  // Auto-dismiss toast
   useEffect(() => {
-    if (!isMounted || Object.keys(aiTranslations).length === 0) return;
-    localStorage.setItem('sugyai_ai_translations', JSON.stringify(aiTranslations));
-  }, [aiTranslations, isMounted]);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  const [data, setData] = useState<SefariaTextResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  
-  // UI Customization states
-  const [textZoom, setTextZoom] = useState<'sm' | 'md' | 'lg'>('md');
-  
-  // AI Feature states
-  const [translatingRefs, setTranslatingRefs] = useState<Record<string, boolean>>({});
-  const [explainingSegments, setExplainingSegments] = useState<Record<string, boolean>>({});
-  const [expandedCommentary, setExpandedCommentary] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'gemara' | 'translation' | 'commentary'>('gemara');
-  const [focusedPanel, setFocusedPanel] = useState<'none' | 'gemara' | 'translation' | 'commentary'>('none');
-
-  // Picker states
-  const [showPicker, setShowPicker] = useState(false);
-  const [showPdfModal, setShowPdfModal] = useState(false);
-  const [pickerTractate, setPickerTractate] = useState('Berakhot');
-  const [pickerDaf, setPickerDaf] = useState('2');
-  const [pickerSide, setPickerSide] = useState<'a' | 'b'>('a');
-
-  const handleInteraction = useCallback(() => {
-    onInteract?.();
-  }, [onInteract]);
-
-  const cycleTextZoom = () => {
-      setTextZoom(prev => {
-          if (prev === 'sm') return 'md';
-          if (prev === 'md') return 'lg';
-          return 'sm';
-      });
-  };
-
+  // Fetch Sefaria data + prefetch adjacent amudim
   useEffect(() => {
+    let cancelled = false;
     async function fetchData() {
       if (!isValidRef(currentRef)) {
         setError(`"${currentRef}" is not a valid Talmud reference.`);
@@ -194,752 +245,831 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a', onInteract }:
       try {
         setLoading(true);
         const result = await getTalmudText(currentRef);
+        if (cancelled) return;
         setData(result);
         setError(null);
-        setSelectedIndex(0); 
-        
-        // Sync picker states directly after data fetch to avoid extra effect
-        const match = result.ref.match(/^(.*?)\s(\d+)([ab])$/);
-        if (match) {
-            setPickerTractate(match[1]);
-            setPickerDaf(match[2]);
-            setPickerSide(match[3] as 'a' | 'b');
-        }
+        setSelectedIndex((prev) =>
+          result.he.length > 0 ? Math.min(prev, result.he.length - 1) : 0
+        );
+        setHistory((prev) => {
+          const normalized = normalizeRef(result.ref);
+          return [normalized, ...prev.filter((r) => r !== normalized)].slice(0, 12);
+        });
+
+        prefetchTalmudText(getAdjacentRef(currentRef, 'next'));
+        prefetchTalmudText(getAdjacentRef(currentRef, 'prev'));
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
-        setError('Failed to fetch Talmud text. Please check the reference and try again.');
+        setError('Failed to fetch Talmud text from Sefaria. Please try again.');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    fetchData();
+
+    void fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, [currentRef]);
 
-  // Processed translations to handle transliterations
-  const processedEnglish = useMemo(() => {
-    if (!data?.text) return [];
-    return data.text.map(line => deTransliterate(line));
-  }, [data]);
-
-  const handleAiTranslate = async (comm: SefariaCommentary) => {
-    handleInteraction();
-    if (aiTranslations[comm.ref]) return;
-
-    setTranslatingRefs(prev => ({ ...prev, [comm.ref]: true }));
-    try {
-      const response = await fetch('/api/ai-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'translate', text: comm.he, context: comm.index_title })
-      });
-      
-      const resData = await response.json();
-      
-      if (resData.error) {
-        console.error('AI Translation API error:', resData.error);
-        alert(`Translation failed: ${resData.error}`);
-        return;
-      }
-
-      if (resData.result) {
-        setAiTranslations(prev => ({ ...prev, [comm.ref]: resData.result }));
-      } else {
-        console.warn('AI Translation returned no result:', resData);
-        alert('Translation failed: No result received from AI.');
-      }
-    } catch (err) {
-      console.error('AI Translation network failed:', err);
-      alert('Translation failed: Network error. Please check your connection.');
-    } finally {
-      setTranslatingRefs(prev => ({ ...prev, [comm.ref]: false }));
-    }
-  };
-
-  const handleAiExplain = async () => {
-    handleInteraction();
-    if (!data) return;
-    
-    const segmentId = `explain-${data.ref}-${selectedIndex}`;
-    if (aiTranslations[segmentId]) return;
-
-    setExplainingSegments(prev => ({ ...prev, [segmentId]: true }));
-    try {
-      const response = await fetch('/api/ai-action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          action: 'explain', 
-          text: data.he[selectedIndex], 
-          context: data.ref 
-        })
-      });
-      const resData = await response.json();
-      if (resData.result) {
-        setAiTranslations(prev => ({ ...prev, [segmentId]: resData.result }));
-      }
-    } catch (err) {
-      console.error('AI Explanation failed:', err);
-    } finally {
-      setExplainingSegments(prev => ({ ...prev, [segmentId]: false }));
-    }
-  };
-
-  const getCommentariesForSegment = useCallback((index: number) => {
-    if (!data?.commentary) return [];
-    
-    const segmentNum = index + 1;
-    const normalizedRef = data.ref.replace(/\./g, ' ');
-    const segmentRef = `${normalizedRef}:${segmentNum}`;
-    
-    return data.commentary.filter(c => {
-      const matchesAnchorRef = c.anchorRef === segmentRef;
-      const matchesExpanded = c.anchorRefExpanded?.includes(segmentRef);
-      const matchesAnchor = c.anchor === segmentRef || c.anchor?.startsWith(segmentRef);
-      
-      // Exclude cross-reference sections
-      const isTanakh = c.category === 'Tanakh';
-      const isTalmud = c.category === 'Talmud';
-      const isMishnah = c.category === 'Mishnah';
-      
-      return (matchesAnchorRef || matchesExpanded || matchesAnchor) && !isTanakh && !isTalmud && !isMishnah;
-    });
-  }, [data]);
-
-  const navigateToRef = () => {
-    handleInteraction();
-    const newRef = `${pickerTractate} ${pickerDaf}${pickerSide}`;
-    
-    if (!isValidRef(newRef)) {
-      const max = TRACTATE_MAX_DAF[pickerTractate] || '??';
-      alert(`Invalid reference: ${pickerTractate} only goes up to daf ${max}.`);
+  const navigateTo = useCallback((ref: string, segIdx = 0) => {
+    const normalized = normalizeRef(ref);
+    if (!isValidRef(normalized)) {
+      setToast(`"${ref}" is outside the valid range for this tractate.`);
       return;
     }
+    setSelectedIndex(segIdx);
+    setCurrentRef(normalized);
+  }, []);
 
-    setCurrentRef(newRef);
-    setShowPicker(false);
-  };
+  const prevRef = useMemo(() => getAdjacentRef(currentRef, 'prev'), [currentRef]);
+  const nextRef = useMemo(() => getAdjacentRef(currentRef, 'next'), [currentRef]);
+  const hbPdfUrl = useMemo(
+    () => (data ? getHebrewBooksUrl(data.ref) : getHebrewBooksUrl(currentRef)),
+    [data, currentRef]
+  );
 
-  const hbPdfUrl = useMemo(() => {
-    if (!data) return null;
-    return getHebrewBooksUrl(data.ref);
+  const processedEnglish = useMemo(() => {
+    if (!data?.text) return [];
+    return data.text.map((line) => deTransliterate(line));
   }, [data]);
 
+  const getCommentariesForSegment = useCallback(
+    (index: number) => {
+      if (!data?.commentary) return [];
+      const segmentNum = index + 1;
+      const normalizedRef = data.ref.replace(/\./g, ' ');
+      const segmentRef = `${normalizedRef}:${segmentNum}`;
+
+      return data.commentary.filter((c) => {
+        const matchesAnchorRef = c.anchorRef === segmentRef;
+        const matchesExpanded = c.anchorRefExpanded?.includes(segmentRef);
+        const matchesAnchor = c.anchor === segmentRef || c.anchor?.startsWith(segmentRef);
+        const excluded =
+          c.category === 'Tanakh' || c.category === 'Talmud' || c.category === 'Mishnah';
+        return (matchesAnchorRef || matchesExpanded || matchesAnchor) && !excluded;
+      });
+    },
+    [data]
+  );
+
   const segmentCommentaries = useMemo(() => {
-    const rawCommentaries = getCommentariesForSegment(selectedIndex);
-    
-    // Sort by age (compDate) then by internal Sefaria order (commentaryNum)
-    return [...rawCommentaries].sort((a, b) => {
-        // Get start date, default to a high number (3000) if missing so they appear at the end
-        const dateA = a.compDate ? a.compDate[0] : 3000;
-        const dateB = b.compDate ? b.compDate[0] : 3000;
-
-        if (dateA !== dateB) {
-            return dateA - dateB;
-        }
-
-        // Secondary sort by internal numbering (keeps Rashi segments in order)
-        const numA = a.commentaryNum || 0;
-        const numB = b.commentaryNum || 0;
-        if (numA !== numB) {
-            return numA - numB;
-        }
-
-        // Tertiary sort by title for stability
-        return a.index_title.localeCompare(b.index_title);
+    const raw = getCommentariesForSegment(selectedIndex);
+    return [...raw].sort((a, b) => {
+      const dateA = a.compDate ? a.compDate[0] : 3000;
+      const dateB = b.compDate ? b.compDate[0] : 3000;
+      if (dateA !== dateB) return dateA - dateB;
+      const numA = a.commentaryNum || 0;
+      const numB = b.commentaryNum || 0;
+      if (numA !== numB) return numA - numB;
+      return a.index_title.localeCompare(b.index_title);
     });
   }, [selectedIndex, getCommentariesForSegment]);
 
+  const segmentKey = data ? `${normalizeRef(data.ref)}:${selectedIndex}` : `${currentRef}:${selectedIndex}`;
+
+  const buildSurroundingContext = useCallback((): SurroundingContextPayload => {
+    if (!data) return {};
+    const prevSegments = data.he
+      .slice(Math.max(0, selectedIndex - 2), selectedIndex)
+      .map((s) => stripHtml(s));
+    const nextSegments = data.he
+      .slice(selectedIndex + 1, selectedIndex + 3)
+      .map((s) => stripHtml(s));
+
+    const rashiItems = segmentCommentaries.filter((c) =>
+      getCommentaryTitle(c).toLowerCase().includes('rashi')
+    );
+    const rashiText = rashiItems.map((c) => stripHtml(c.he)).join(' | ').slice(0, 1500);
+
+    const commentariesSummary = segmentCommentaries
+      .slice(0, 6)
+      .map((c) => `[${getCommentaryTitle(c)}]: ${stripHtml(c.he).slice(0, 450)}`)
+      .join('\n');
+
+    return {
+      prevSegments,
+      nextSegments,
+      englishTranslation: data.text?.[selectedIndex]
+        ? stripHtml(data.text[selectedIndex])
+        : undefined,
+      rashiText: rashiText || undefined,
+      commentariesSummary: commentariesSummary || undefined,
+    };
+  }, [data, selectedIndex, segmentCommentaries]);
+
+  const handleRunStudyMode = useCallback(
+    async (mode: AiStudyMode, force = false) => {
+      if (!data?.he?.[selectedIndex]) return;
+      if (!force && segmentModes[segmentKey]?.[mode]) return;
+
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: mode }));
+      try {
+        await streamAiAction(
+          {
+            action: mode,
+            text: stripHtml(data.he[selectedIndex]),
+            context: `${data.ref}:${selectedIndex + 1}`,
+            surroundingContext: buildSurroundingContext(),
+          },
+          (accumulated) => {
+            setSegmentModes((prev) => ({
+              ...prev,
+              [segmentKey]: { ...(prev[segmentKey] || {}), [mode]: accumulated },
+            }));
+          },
+          controller.signal
+        );
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          const msg = err instanceof Error ? err.message : 'AI request failed';
+          setToast(msg);
+        }
+      } finally {
+        setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: null }));
+      }
+    },
+    [data, selectedIndex, segmentKey, segmentModes, buildSurroundingContext]
+  );
+
+  const handleStopStream = useCallback(() => {
+    abortControllerRef.current?.abort();
+    setStreamingModeBySegment((prev) => ({ ...prev, [segmentKey]: null }));
+  }, [segmentKey]);
+
+  const handleDefineTerm = useCallback(
+    async (term: string) => {
+      if (!data?.he?.[selectedIndex]) return;
+      setDefiningTerm(true);
+      try {
+        await streamAiAction(
+          {
+            action: 'define',
+            term,
+            text: stripHtml(data.he[selectedIndex]),
+            context: `${data.ref}:${selectedIndex + 1}`,
+          },
+          (accumulated) => {
+            setTermLookups((prev) => ({
+              ...prev,
+              [segmentKey]: { term, definition: accumulated },
+            }));
+          }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Term lookup failed';
+        setToast(msg);
+      } finally {
+        setDefiningTerm(false);
+      }
+    },
+    [data, selectedIndex, segmentKey]
+  );
+
+  const handleAskQuestion = useCallback(
+    async (question: string) => {
+      if (!data?.he?.[selectedIndex]) return;
+      const priorHistory = chatBySegment[segmentKey] || [];
+      const withUser: ChatTurn[] = [
+        ...priorHistory,
+        { role: 'user', content: question },
+        { role: 'assistant', content: '' },
+      ];
+      setChatBySegment((prev) => ({ ...prev, [segmentKey]: withUser }));
+      setChatStreamingSegment(segmentKey);
+
+      try {
+        await streamAiAction(
+          {
+            action: 'ask',
+            question,
+            history: priorHistory,
+            text: stripHtml(data.he[selectedIndex]),
+            context: `${data.ref}:${selectedIndex + 1}`,
+            surroundingContext: buildSurroundingContext(),
+          },
+          (accumulated) => {
+            setChatBySegment((prev) => {
+              const current = prev[segmentKey] || [];
+              const updated = [...current];
+              updated[updated.length - 1] = { role: 'assistant', content: accumulated };
+              return { ...prev, [segmentKey]: updated };
+            });
+          }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Chavruta request failed';
+        setToast(msg);
+      } finally {
+        setChatStreamingSegment(null);
+      }
+    },
+    [data, selectedIndex, segmentKey, chatBySegment, buildSurroundingContext]
+  );
+
+  const handleAiTranslateCommentary = useCallback(
+    async (comm: SefariaCommentary) => {
+      if (aiTranslations[comm.ref]) return;
+      setTranslatingRefs((prev) => ({ ...prev, [comm.ref]: true }));
+      try {
+        await streamAiAction(
+          {
+            action: 'translate',
+            text: stripHtml(comm.he),
+            context: comm.index_title,
+            surroundingContext: data?.he?.[selectedIndex]
+              ? {
+                  prevSegments: [stripHtml(data.he[selectedIndex])],
+                }
+              : undefined,
+          },
+          (accumulated) => {
+            setAiTranslations((prev) => ({ ...prev, [comm.ref]: accumulated }));
+          }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Translation failed';
+        setToast(`Translation failed: ${msg}`);
+      } finally {
+        setTranslatingRefs((prev) => ({ ...prev, [comm.ref]: false }));
+      }
+    },
+    [aiTranslations, data, selectedIndex]
+  );
+
+  const handleLoadDafYomi = useCallback(async () => {
+    setLoadingDafYomi(true);
+    const ref = await fetchDafYomiRef();
+    setLoadingDafYomi(false);
+    if (ref && isValidRef(ref)) {
+      navigateTo(ref, 0);
+      setToast(`Loaded today's Daf Yomi: ${ref}`);
+    } else {
+      setToast("Could not load today's Daf Yomi from Sefaria.");
+    }
+  }, [navigateTo]);
+
+  const normalizedCurrent = data ? normalizeRef(data.ref) : normalizeRef(currentRef);
+  const isBookmarked = bookmarks.some(
+    (b) => b.ref === normalizedCurrent && b.segmentIndex === selectedIndex
+  );
+
+  const handleToggleBookmark = useCallback(() => {
+    const preview = data?.he?.[selectedIndex]
+      ? stripHtml(data.he[selectedIndex]).slice(0, 70)
+      : normalizedCurrent;
+
+    setBookmarks((prev) => {
+      const exists = prev.some(
+        (b) => b.ref === normalizedCurrent && b.segmentIndex === selectedIndex
+      );
+      if (exists) {
+        return prev.filter(
+          (b) => !(b.ref === normalizedCurrent && b.segmentIndex === selectedIndex)
+        );
+      }
+      return [
+        {
+          ref: normalizedCurrent,
+          segmentIndex: selectedIndex,
+          preview,
+          savedAt: Date.now(),
+        },
+        ...prev,
+      ];
+    });
+  }, [data, selectedIndex, normalizedCurrent]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowPicker((v) => !v);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setShowPicker(false);
+        setShowVilnaModal(false);
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (inInput || showPicker || showVilnaModal) return;
+
+      if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setSelectedIndex((idx) =>
+          data?.he ? Math.min(data.he.length - 1, idx + 1) : idx
+        );
+      } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSelectedIndex((idx) => Math.max(0, idx - 1));
+      } else if (e.key === 'ArrowLeft' && prevRef) {
+        e.preventDefault();
+        navigateTo(prevRef, 0);
+      } else if (e.key === 'ArrowRight' && nextRef) {
+        e.preventDefault();
+        navigateTo(nextRef, 0);
+      } else if (e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        setActiveTab('translation');
+        void handleRunStudyMode('explain');
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [data, prevRef, nextRef, showPicker, showVilnaModal, navigateTo, handleRunStudyMode]);
+
+  const cycleTheme = () => {
+    setTheme((prev) =>
+      prev === 'parchment' ? 'light' : prev === 'light' ? 'dark' : 'parchment'
+    );
+  };
+
+  const cycleZoom = () => {
+    setTextZoom((prev) => (prev === 'sm' ? 'md' : prev === 'md' ? 'lg' : 'sm'));
+  };
+
+  const gemaraFontClass =
+    textZoom === 'sm'
+      ? 'text-lg sm:text-xl'
+      : textZoom === 'md'
+        ? 'text-xl sm:text-2xl'
+        : 'text-2xl sm:text-3xl';
+
+  const englishFontClass =
+    textZoom === 'sm'
+      ? 'text-sm sm:text-base'
+      : textZoom === 'md'
+        ? 'text-base sm:text-lg'
+        : 'text-lg sm:text-xl';
+
+  const panelBasis = (panel: 'gemara' | 'translation' | 'commentary') => {
+    if (focusedPanel === 'none') return 'lg:flex-[1_1_33.33%]';
+    if (focusedPanel === panel) return 'lg:flex-[1_1_58%] z-10';
+    return 'lg:flex-[1_1_21%] opacity-55 hover:opacity-100 cursor-pointer';
+  };
+
   if (loading && !data) {
     return (
-      <div className="flex items-center justify-center p-24 bg-white dark:bg-black h-full">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-amber-600"></div>
+      <div
+        className="flex flex-col items-center justify-center h-full gap-3"
+        style={{ backgroundColor: 'var(--bg-app)' }}
+      >
+        <div
+          className="animate-spin rounded-full h-10 w-10 border-2 border-t-transparent"
+          style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }}
+        />
+        <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
+          Loading {currentRef}...
+        </span>
       </div>
     );
   }
 
-  const activeSegmentId = data ? `explain-${data.ref}-${selectedIndex}` : '';
-
   return (
-    <div className="flex flex-col h-full w-full bg-white dark:bg-black overflow-hidden relative">
-      {/* Sleek Header / Navigation */}
-      <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-2 lg:px-6 py-1.5 lg:py-3 flex items-center justify-between z-40 shadow-sm flex-shrink-0">
-        <div className="flex items-center gap-2 lg:gap-4">
-            <button 
-                onClick={() => {
-                    handleInteraction();
-                    setShowPicker(!showPicker);
-                }}
-                className="flex items-center gap-1.5 lg:gap-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 px-2 py-1 lg:px-3 lg:py-1.5 rounded-lg transition-all border border-transparent hover:border-amber-400/50 group"
+    <div
+      className="flex flex-col h-full w-full overflow-hidden relative"
+      style={{ backgroundColor: 'var(--bg-app)' }}
+    >
+      <StudyHeader
+        currentRef={data?.ref || currentRef}
+        heRef={data?.heRef}
+        hasPrev={Boolean(prevRef)}
+        hasNext={Boolean(nextRef)}
+        isBookmarked={isBookmarked}
+        loadingDafYomi={loadingDafYomi}
+        hasHbPdf={Boolean(hbPdfUrl)}
+        theme={theme}
+        textZoom={textZoom}
+        onOpenPicker={() => setShowPicker(true)}
+        onPrevAmud={() => prevRef && navigateTo(prevRef, 0)}
+        onNextAmud={() => nextRef && navigateTo(nextRef, 0)}
+        onLoadDafYomi={() => void handleLoadDafYomi()}
+        onToggleBookmark={handleToggleBookmark}
+        onOpenVilna={() => setShowVilnaModal(true)}
+        onCycleTheme={cycleTheme}
+        onCycleZoom={cycleZoom}
+      />
+
+      {/* Non-blocking Toast */}
+      {toast && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm">
+          <div
+            className="flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--accent)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <AlertCircle className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--accent)' }} />
+            <span className="flex-1">{toast}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer"
             >
-                <span className="text-amber-600 dark:text-amber-400 font-bold font-serif text-sm lg:text-lg">
-                    {data?.ref || currentRef}
-                </span>
-                <span className={cn("text-zinc-400 transition-transform text-[10px] lg:text-base", showPicker ? "rotate-180" : "")}>▼</span>
+              <X className="w-3.5 h-3.5" />
             </button>
-            
-            <div className="hidden lg:flex items-center gap-2 text-zinc-400 text-xs font-black uppercase tracking-[0.2em]">
-                <span>Bavli</span>
-                <span>•</span>
-                <span>{data?.ref.split(' ')[0]}</span>
-            </div>
-            
-            <div className="hidden xl:flex items-center gap-3 ml-4 pl-4 border-l border-zinc-200 dark:border-zinc-800">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-tight max-w-[200px]">
-                    Help support the token costs.
-                </p>
-                <a 
-                    href="https://www.paypal.com/donate/?hosted_button_id=ELNJNFRAVUPQY" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-black uppercase tracking-widest transition-all shadow-sm shadow-emerald-500/20 active:scale-[0.98]"
-                >
-                    <span>☕</span> Donate
-                </a>
-            </div>
+          </div>
         </div>
-
-        <div className="flex items-center gap-1 lg:gap-3">
-            {hbPdfUrl && (
-                <button 
-                    onClick={() => {
-                        handleInteraction();
-                        setShowPdfModal(true);
-                    }}
-                    className="flex items-center gap-1.5 px-2 py-1 lg:px-3 lg:py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 rounded-md text-[10px] lg:text-xs font-bold uppercase tracking-widest text-zinc-600 dark:text-zinc-400 transition-all border border-zinc-200 dark:border-zinc-700 hover:border-amber-500/50"
-                >
-                    <span className="text-amber-600">📄</span> <span className="hidden sm:inline">View Vilna Layout</span>
-                </button>
-            )}
-            
-            <button 
-                onClick={cycleTextZoom}
-                className="p-1 lg:p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-amber-600 transition-colors flex items-center gap-0.5"
-                title="Cycle Font Size"
-            >
-                <span className="text-[10px] lg:text-xs font-bold">A</span>
-                <span className="text-sm lg:text-lg font-bold">A</span>
-            </button>
-
-            <div className="h-4 lg:h-6 w-px bg-zinc-200 dark:bg-zinc-800 mx-1 lg:mx-2" />
-
-            <button 
-                onClick={() => {
-                    handleInteraction();
-                    const match = currentRef.match(/^(.*?)\s(\d+)([ab])$/);
-                    if (match) {
-                        const daf = parseInt(match[2]);
-                        const side = match[3];
-                        if (side === 'b') setCurrentRef(`${match[1]} ${daf}a`);
-                        else if (daf > 2) setCurrentRef(`${match[1]} ${daf-1}b`);
-                    }
-                }}
-                className="p-1 lg:p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-amber-600 transition-colors"
-                title="Previous Daf"
-            >
-                ◀
-            </button>
-            <button 
-                onClick={() => {
-                    handleInteraction();
-                    const match = currentRef.match(/^(.*?)\s(\d+)([ab])$/);
-                    if (match) {
-                        const tractate = match[1];
-                        const daf = parseInt(match[2]);
-                        const side = match[3];
-                        
-                        let nextRef = '';
-                        if (side === 'a') {
-                            nextRef = `${tractate} ${daf}b`;
-                        } else {
-                            nextRef = `${tractate} ${daf+1}a`;
-                        }
-
-                        if (isValidRef(nextRef)) {
-                            setCurrentRef(nextRef);
-                        } else {
-                            alert(`You've reached the end of ${tractate}.`);
-                        }
-                    }
-                }}
-                className="p-1 lg:p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-amber-600 transition-colors"
-                title="Next Daf"
-            >
-                ▶
-            </button>
-        </div>
-      </div>
-
-      {/* Slick Picker Overlay */}
-      {showPicker && (
-        <>
-            <div className="absolute inset-0 bg-black/20 dark:bg-black/40 backdrop-blur-sm z-30 animate-in fade-in duration-300" onClick={() => setShowPicker(false)} />
-            <div className="absolute top-16 left-6 w-[400px] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl z-40 p-6 animate-in slide-in-from-top-4 duration-300">
-                <div className="space-y-6">
-                    <section>
-                        <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-3 block">Tractate</label>
-                        <select 
-                            value={pickerTractate}
-                            onChange={(e) => setPickerTractate(e.target.value)}
-                            className="w-full bg-zinc-100 dark:bg-zinc-800 p-3 rounded-xl border-none text-sm font-bold focus:ring-2 focus:ring-amber-500 outline-none"
-                        >
-                            {ALL_TRACTATES.map(seder => (
-                                <optgroup key={seder.seder} label={seder.seder}>
-                                    {seder.items.map(t => (
-                                        <option key={t.id} value={t.id.replace(/_/g, ' ')}>{t.en} ({t.he})</option>
-                                    ))}
-                                </optgroup>
-                            ))}
-                        </select>
-                    </section>
-
-                    <div className="grid grid-cols-2 gap-4">
-                        <section>
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-3 block">Daf</label>
-                            <input 
-                                type="number" 
-                                value={pickerDaf}
-                                onChange={(e) => setPickerDaf(e.target.value)}
-                                min="2"
-                                className="w-full bg-zinc-100 dark:bg-zinc-800 p-3 rounded-xl border-none text-sm font-bold focus:ring-2 focus:ring-amber-500 outline-none"
-                            />
-                        </section>
-                        <section>
-                            <label className="text-[10px] font-black uppercase tracking-widest text-zinc-400 mb-3 block">Side</label>
-                            <div className="flex bg-zinc-100 dark:bg-zinc-800 p-1 rounded-xl">
-                                <button 
-                                    onClick={() => {
-                                        handleInteraction();
-                                        setPickerSide('a');
-                                    }}
-                                    className={cn("flex-1 py-2 rounded-lg text-xs font-bold transition-all", pickerSide === 'a' ? "bg-white dark:bg-zinc-700 shadow-sm text-amber-600" : "text-zinc-500")}
-                                >a (א)</button>
-                                <button 
-                                    onClick={() => {
-                                        handleInteraction();
-                                        setPickerSide('b');
-                                    }}
-                                    className={cn("flex-1 py-2 rounded-lg text-xs font-bold transition-all", pickerSide === 'b' ? "bg-white dark:bg-zinc-700 shadow-sm text-amber-600" : "text-zinc-500")}
-                                >b (ב)</button>
-                            </div>
-                        </section>
-                    </div>
-
-                    <button 
-                        onClick={navigateToRef}
-                        className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-amber-500/20 active:scale-[0.98]"
-                    >
-                        Go to Text
-                    </button>
-                </div>
-            </div>
-        </>
       )}
 
+      {/* Error Banner */}
       {error && (
-        <div className="m-6 p-4 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-400 rounded-xl border border-red-100 dark:border-red-900/50 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <span className="text-sm font-medium">{error}</span>
-            <div className="flex gap-3">
-                <button 
-                  onClick={() => {
-                    handleInteraction();
-                    setCurrentRef('Berakhot 2a');
-                    setError(null);
-                  }} 
-                  className="text-xs font-black uppercase tracking-widest bg-white dark:bg-zinc-800 px-3 py-1.5 rounded-md border border-red-200 dark:border-red-900/50 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
-                >
-                  Reset to Berakhot 2a
-                </button>
-                <button onClick={() => setError(null)} className="text-xs font-bold uppercase tracking-widest opacity-50 hover:opacity-100">Dismiss</button>
-            </div>
+        <div
+          className="mx-3 mt-3 p-3.5 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--accent)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span className="font-medium">{error}</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                navigateTo('Berakhot 2a', 0);
+              }}
+              className="px-3 py-1.5 rounded-lg font-bold text-white cursor-pointer"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              Reset to Berakhot 2a
+            </button>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="px-2.5 py-1.5 rounded-lg border cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Mobile Tab Navigation */}
-      <div className="lg:hidden flex border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0">
-          <button 
-            onClick={() => setActiveTab('gemara')}
-            className={cn(
-                "flex-1 py-4 text-[10px] font-black uppercase tracking-widest transition-colors",
-                activeTab === 'gemara' ? "text-amber-600 bg-amber-50/50 dark:bg-amber-900/10 border-b-2 border-amber-600" : "text-zinc-400"
-            )}
-          >
-              גמרא
-          </button>
-          <button 
-            onClick={() => setActiveTab('translation')}
-            className={cn(
-                "flex-1 py-4 text-[10px] font-black uppercase tracking-widest transition-colors",
-                activeTab === 'translation' ? "text-amber-600 bg-amber-50/50 dark:bg-amber-900/10 border-b-2 border-amber-600" : "text-zinc-400"
-            )}
-          >
-              Translation
-          </button>
-          <button 
-            onClick={() => setActiveTab('commentary')}
-            className={cn(
-                "flex-1 py-4 text-[10px] font-black uppercase tracking-widest transition-colors",
-                activeTab === 'commentary' ? "text-amber-600 bg-amber-50/50 dark:bg-amber-900/10 border-b-2 border-amber-600" : "text-zinc-400"
-            )}
-          >
-              Commentaries
-          </button>
-      </div>
+      {/* Mobile Tab Bar */}
+      <nav
+        className="lg:hidden flex border-b flex-shrink-0"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
+        {(
+          [
+            { id: 'gemara', label: 'גמרא' },
+            { id: 'translation', label: 'Study & AI' },
+            { id: 'commentary', label: `Commentaries (${segmentCommentaries.length})` },
+          ] as const
+        ).map((t) => {
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className="flex-1 py-3 text-[11px] font-bold uppercase tracking-wider border-b-2 transition-colors cursor-pointer"
+              style={{
+                borderColor: active ? 'var(--accent)' : 'transparent',
+                color: active ? 'var(--accent)' : 'var(--text-muted)',
+                backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </nav>
 
-      {/* Main Study Interface */}
+      {/* Mobile Active Segment Context Strip (keeps Hebrew visible on Study/Commentaries tabs) */}
+      {activeTab !== 'gemara' && data?.he?.[selectedIndex] && (
+        <div
+          className="lg:hidden border-b px-3 py-2 flex items-center justify-between gap-2 flex-shrink-0"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <button
+              type="button"
+              disabled={selectedIndex === 0}
+              onClick={() => setSelectedIndex((i) => Math.max(0, i - 1))}
+              className="p-1 rounded border disabled:opacity-30 cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              aria-label="Previous segment"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <span className="text-[10px] font-mono px-1" style={{ color: 'var(--text-muted)' }}>
+              {selectedIndex + 1}/{data.he.length}
+            </span>
+            <button
+              type="button"
+              disabled={selectedIndex >= data.he.length - 1}
+              onClick={() => setSelectedIndex((i) => Math.min(data.he.length - 1, i + 1))}
+              className="p-1 rounded border disabled:opacity-30 cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
+              aria-label="Next segment"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div
+            dir="rtl"
+            className="font-hebrew text-sm truncate flex-1 text-right cursor-pointer"
+            style={{ color: 'var(--text-primary)' }}
+            onClick={() => setActiveTab('gemara')}
+            dangerouslySetInnerHTML={{ __html: data.he[selectedIndex] }}
+          />
+        </div>
+      )}
+
+      {/* Main 3-Column Study Workspace */}
       <div className="flex flex-1 min-h-0 overflow-hidden flex-col lg:flex-row">
-        {/* Left Pane: Main Text (Gemara) */}
-        <div 
-          className={cn(
-            "flex-col border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50/30 dark:bg-zinc-950/30 relative text-right min-h-0 transition-all duration-400 ease-in-out",
-            activeTab === 'gemara' ? "flex" : "hidden lg:flex",
-            focusedPanel === 'none' ? "lg:flex-[1_1_33%]" : focusedPanel === 'gemara' ? "lg:flex-[1_1_60%] z-10 shadow-2xl" : "lg:flex-[1_1_20%] opacity-40 grayscale blur-[0.5px] cursor-pointer hover:opacity-100 hover:grayscale-0 hover:blur-0"
-          )} 
+        {/* Pane 1: Gemara (Hebrew/Aramaic) */}
+        <section
           dir="rtl"
+          className={`flex-col border-b lg:border-b-0 lg:border-r min-h-0 relative transition-all duration-300 ${
+            activeTab === 'gemara' ? 'flex flex-1' : 'hidden lg:flex'
+          } ${panelBasis('gemara')}`}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
           onClick={() => {
             if (focusedPanel !== 'none' && focusedPanel !== 'gemara') {
               setFocusedPanel('gemara');
             }
           }}
         >
-          <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 flex-shrink-0 h-[53px] flex items-center justify-between">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Gemara</h3>
-            <button 
+          <div
+            className="px-4 py-2.5 border-b flex-shrink-0 flex items-center justify-between"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <h2
+                className="text-[11px] font-bold uppercase tracking-widest"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                גמרא · Gemara
+              </h2>
+              <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                ({data?.he.length || 0})
+              </span>
+            </div>
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setFocusedPanel(focusedPanel === 'gemara' ? 'none' : 'gemara');
               }}
-              className="p-1 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded transition-colors hidden lg:block"
-              title={focusedPanel === 'gemara' ? "Restore Layout" : "Focus Gemara"}
+              className="hidden lg:inline-flex p-1.5 rounded hover:opacity-80 cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+              title={focusedPanel === 'gemara' ? 'Restore Split Layout' : 'Focus Gemara'}
             >
-              {focusedPanel === 'gemara' ? '⇙⇗' : '⇖⇘'}
+              {focusedPanel === 'gemara' ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-2 lg:px-4 py-4 space-y-2 scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700">
-            {data?.he.map((heLine, index) => (
-              <div 
-                key={index}
-                className={cn(
-                  "p-3 lg:p-4 rounded-xl transition-all border-2 cursor-pointer relative group",
-                  selectedIndex === index 
-                    ? "bg-amber-100/40 border-amber-400 dark:bg-amber-900/30 dark:border-amber-600 shadow-md scale-[1.01] z-10" 
-                    : "border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-900"
-                )}
-                onClick={() => {
-                  handleInteraction();
-                  setSelectedIndex(index);
-                  setExpandedCommentary(null);
-                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                      setActiveTab('translation');
-                  }
-                }}
-              >
-                <div 
-                  className={cn(
-                      "leading-relaxed font-serif dark:text-zinc-100",
-                      textZoom === 'sm' ? "text-sm lg:text-lg" : 
-                      textZoom === 'md' ? "text-lg lg:text-2xl" : 
-                      "text-xl lg:text-3xl"
-                  )}
-                  dangerouslySetInnerHTML={{ __html: heLine }}
-                />
-                {selectedIndex === index && (
-                  <div className="absolute right-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-amber-500 rounded-full" />
-                )}
-              </div>
-            ))}
-          </div>
-          {loading && (
-             <div className="absolute inset-0 bg-white/50 dark:bg-black/50 flex items-center justify-center backdrop-blur-[1px] z-50">
-                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-amber-600"></div>
-             </div>
-          )}
-        </div>
 
-        {/* Middle Pane: Parallel Translation */}
-        <div 
-          className={cn(
-            "border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-col min-h-0 transition-all duration-400 ease-in-out",
-            activeTab === 'translation' ? "flex" : "hidden lg:flex",
-            focusedPanel === 'none' ? "lg:flex-[1_1_33%]" : focusedPanel === 'translation' ? "lg:flex-[1_1_60%] z-10 shadow-2xl" : "lg:flex-[1_1_20%] opacity-40 grayscale blur-[0.5px] cursor-pointer hover:opacity-100 hover:grayscale-0 hover:blur-0"
+          <div className="flex-1 overflow-y-auto study-scroll p-3 sm:p-4 space-y-2">
+            {data?.he.map((heLine, index) => {
+              const isSelected = selectedIndex === index;
+              return (
+                <div
+                  key={index}
+                  onClick={() => setSelectedIndex(index)}
+                  className="p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer relative"
+                  style={{
+                    backgroundColor: isSelected ? 'var(--bg-active)' : 'transparent',
+                    borderColor: isSelected ? 'var(--accent)' : 'transparent',
+                  }}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span
+                      className="text-[10px] font-mono mt-1.5 px-1.5 py-0.5 rounded flex-shrink-0"
+                      style={{
+                        backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg-muted)',
+                        color: isSelected ? '#ffffff' : 'var(--text-muted)',
+                      }}
+                    >
+                      {index + 1}
+                    </span>
+                    <div
+                      className={`font-hebrew leading-[1.85] flex-1 ${gemaraFontClass}`}
+                      style={{ color: 'var(--text-primary)' }}
+                      dangerouslySetInnerHTML={{ __html: heLine }}
+                    />
+                  </div>
+
+                  {/* Quick mobile action strip on selected segment */}
+                  {isSelected && (
+                    <div
+                      dir="ltr"
+                      className="lg:hidden mt-3 pt-2.5 border-t flex items-center justify-end gap-2"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('translation');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--accent-emerald-soft)',
+                          color: 'var(--accent-emerald)',
+                        }}
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>Study &amp; AI</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveTab('commentary');
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        Commentaries ({segmentCommentaries.length})
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {loading && (
+            <div className="absolute inset-0 bg-black/10 backdrop-blur-[1px] flex items-center justify-center z-20">
+              <div
+                className="animate-spin rounded-full h-8 w-8 border-2 border-t-transparent"
+                style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }}
+              />
+            </div>
           )}
+        </section>
+
+        {/* Pane 2: Translation & Sugya-Aware AI Study */}
+        <section
+          className={`flex-col border-b lg:border-b-0 lg:border-r min-h-0 transition-all duration-300 ${
+            activeTab === 'translation' ? 'flex flex-1' : 'hidden lg:flex'
+          } ${panelBasis('translation')}`}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
           onClick={() => {
             if (focusedPanel !== 'none' && focusedPanel !== 'translation') {
               setFocusedPanel('translation');
             }
           }}
         >
-          <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex-shrink-0 h-[53px] flex items-center justify-between">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Translation: Segment {selectedIndex + 1}</h3>
-            
-            <div className="flex items-center gap-2">
-              {!aiTranslations[activeSegmentId] && (
-                  <button 
-                      onClick={handleAiExplain}
-                      disabled={explainingSegments[activeSegmentId]}
-                      className={cn(
-                          "flex items-center gap-1.5 px-2 py-1 rounded-md transition-all border disabled:opacity-80",
-                          explainingSegments[activeSegmentId]
-                            ? "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 border-blue-200/50 dark:border-blue-800/50 animate-pulse"
-                            : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 border-emerald-200/50 dark:border-amber-800/50 hover:bg-emerald-200 dark:hover:bg-emerald-900/60"
-                      )}
-                  >
-                      <span className="text-xs leading-none">
-                          {explainingSegments[activeSegmentId] ? '⏳' : '✨'}
-                      </span>
-                      <span className="text-[10px] font-black uppercase tracking-tighter">
-                          {explainingSegments[activeSegmentId] ? 'Explaining...' : 'AI Explain'}
-                      </span>
-                  </button>
+          <div
+            className="px-4 py-2.5 border-b flex-shrink-0 flex items-center justify-between"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <h2
+              className="text-[11px] font-bold uppercase tracking-widest"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Translation &amp; AI Study · Seg {selectedIndex + 1}
+            </h2>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setFocusedPanel(focusedPanel === 'translation' ? 'none' : 'translation');
+              }}
+              className="hidden lg:inline-flex p-1.5 rounded hover:opacity-80 cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+              title={focusedPanel === 'translation' ? 'Restore Split Layout' : 'Focus Study Pane'}
+            >
+              {focusedPanel === 'translation' ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
               )}
-              <button 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFocusedPanel(focusedPanel === 'translation' ? 'none' : 'translation');
-                }}
-                className="p-1 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded transition-colors hidden lg:block"
-                title={focusedPanel === 'translation' ? "Restore Layout" : "Focus Translation"}
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto study-scroll p-4 sm:p-6 space-y-6">
+            <div>
+              <div
+                className="text-[10px] font-bold uppercase tracking-widest mb-2.5 flex items-center gap-2"
+                style={{ color: 'var(--accent)' }}
               >
-                {focusedPanel === 'translation' ? '⇙⇗' : '⇖⇘'}
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6 lg:space-y-8 scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700">
-            <section className="animate-in fade-in slide-in-from-top-2 duration-500">
-              <h4 className="text-[10px] font-black text-blue-600 dark:text-blue-400 uppercase mb-4 tracking-widest flex items-center gap-2">
-                <span className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
-                Sefaria Translation
-              </h4>
-              <div 
-                className={cn(
-                    "leading-relaxed font-medium text-zinc-800 dark:text-zinc-200",
-                    textZoom === 'sm' ? "text-xs lg:text-base" : 
-                    textZoom === 'md' ? "text-base lg:text-xl" : 
-                    "text-lg lg:text-2xl"
-                )}
-                dangerouslySetInnerHTML={{ __html: processedEnglish[selectedIndex] || 'No translation available for this segment.' }}
+                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
+                <span>Sefaria Translation</span>
+              </div>
+              <div
+                className={`font-study-en leading-[1.75] ${englishFontClass}`}
+                style={{ color: 'var(--text-primary)' }}
+                dangerouslySetInnerHTML={{
+                  __html:
+                    processedEnglish[selectedIndex] ||
+                    'No English translation available for this segment.',
+                }}
               />
-            </section>
-
-            {aiTranslations[activeSegmentId] && (
-              <section className="animate-in zoom-in-95 duration-300">
-                <h4 className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase mb-4 tracking-widest flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
-                  AI Deep Insight
-                </h4>
-                <div className={cn(
-                    "text-zinc-700 dark:text-zinc-200 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 lg:p-5 rounded-xl border border-emerald-100 dark:border-emerald-900/50 leading-relaxed shadow-inner max-w-none",
-                    textZoom === 'sm' ? "prose prose-xs lg:prose-zinc dark:prose-invert text-xs" : 
-                    textZoom === 'md' ? "prose prose-sm lg:prose-zinc dark:prose-invert text-sm lg:text-lg" : 
-                    "prose prose-base lg:prose-zinc dark:prose-invert text-base lg:text-xl"
-                )}>
-                  <ReactMarkdown>{aiTranslations[activeSegmentId]}</ReactMarkdown>
-                </div>
-              </section>
-            )}
-
-            <div className="pt-8 border-t border-zinc-100 dark:border-zinc-900 mt-auto flex-shrink-0">
-               <p className="text-[10px] text-zinc-400 text-center italic uppercase tracking-tighter">Select segment on left to sync</p>
             </div>
-          </div>
-        </div>
 
-        {/* Right Pane: Persistent Commentary List */}
-        <div 
-          className={cn(
-            "bg-zinc-50/50 dark:bg-zinc-950 flex flex-col min-h-0 transition-all duration-400 ease-in-out",
-            activeTab === 'commentary' ? "flex" : "hidden lg:flex",
-            focusedPanel === 'none' ? "lg:flex-[1_1_33%]" : focusedPanel === 'commentary' ? "lg:flex-[1_1_60%] z-10 shadow-2xl" : "lg:flex-[1_1_20%] opacity-40 grayscale blur-[0.5px] cursor-pointer hover:opacity-100 hover:grayscale-0 hover:blur-0"
-          )}
-          onClick={() => {
+            <AiAssistantPanel
+              refName={data?.ref || currentRef}
+              segmentIndex={selectedIndex}
+              textZoom={textZoom}
+              hasCommentaries={segmentCommentaries.length > 0}
+              outputs={segmentModes[segmentKey] || {}}
+              streamingMode={streamingModeBySegment[segmentKey] || null}
+              termResult={termLookups[segmentKey] || null}
+              definingTerm={definingTerm}
+              chatHistory={chatBySegment[segmentKey] || []}
+              chatStreaming={chatStreamingSegment === segmentKey}
+              onRunMode={(mode, force) => void handleRunStudyMode(mode, force)}
+              onStopStream={handleStopStream}
+              onDefineTerm={(term) => void handleDefineTerm(term)}
+              onAskQuestion={(q) => void handleAskQuestion(q)}
+            />
+          </div>
+        </section>
+
+        {/* Pane 3: Commentaries */}
+        <CommentaryPane
+          commentaries={segmentCommentaries}
+          textZoom={textZoom}
+          focusedPanel={focusedPanel}
+          aiTranslations={aiTranslations}
+          translatingRefs={translatingRefs}
+          className={`${activeTab === 'commentary' ? 'flex flex-1' : 'hidden lg:flex'} ${panelBasis(
+            'commentary'
+          )}`}
+          onToggleFocus={() =>
+            setFocusedPanel(focusedPanel === 'commentary' ? 'none' : 'commentary')
+          }
+          onFocusClick={() => {
             if (focusedPanel !== 'none' && focusedPanel !== 'commentary') {
               setFocusedPanel('commentary');
             }
           }}
-        >
-          <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 h-[53px] flex items-center justify-between">
-            <h3 className="text-[10px] font-black uppercase tracking-widest text-zinc-500">Commentaries ({segmentCommentaries.length})</h3>
-            <button 
-              onClick={(e) => {
-                e.stopPropagation();
-                setFocusedPanel(focusedPanel === 'commentary' ? 'none' : 'commentary');
-              }}
-              className="p-1 hover:bg-amber-100 dark:hover:bg-amber-900/40 rounded transition-colors hidden lg:block"
-              title={focusedPanel === 'commentary' ? "Restore Layout" : "Focus Commentary"}
-            >
-              {focusedPanel === 'commentary' ? '⇙⇗' : '⇖⇘'}
-            </button>
-          </div>
-          
-          <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-300 dark:scrollbar-thumb-zinc-700">
-            <div className="p-3 lg:p-4 space-y-3 lg:space-y-4">
-              {segmentCommentaries.length > 0 ? (
-                segmentCommentaries.map((comm, i) => {
-                  const isExpanded = expandedCommentary === comm.ref;
-                  const dh = extractDivreiHamaschil(comm.he);
-                  
-                  // Get a cleaner title (e.g., "Rashi" instead of "Rashi on Berakhot")
-                  let title = comm.index_title;
-                  if (comm.collectiveTitle) {
-                      title = typeof comm.collectiveTitle === 'string' 
-                          ? comm.collectiveTitle 
-                          : comm.collectiveTitle.en;
-                  } else {
-                      // Fallback: strip " on [Tractate]"
-                      title = title.split(' on ')[0];
-                  }
-
-                  return (
-                    <div key={i} className={cn(
-                      "border rounded-xl transition-all duration-300 relative bg-white dark:bg-zinc-900 shadow-sm",
-                      isExpanded 
-                        ? "border-amber-300 dark:border-amber-700 shadow-lg ring-1 ring-amber-200/50 dark:ring-amber-900/50" 
-                        : "border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 hover:border-amber-200 dark:hover:border-amber-800 hover:shadow-sm overflow-hidden"
-                    )}>
-                      <button 
-                        onClick={() => {
-                            handleInteraction();
-                            setExpandedCommentary(isExpanded ? null : comm.ref);
-                        }}
-                        className={cn(
-                          "w-full p-3 lg:p-4 flex flex-col items-start gap-2 text-left transition-colors z-20",
-                          isExpanded ? "sticky top-0 bg-white dark:bg-zinc-900 border-b border-amber-100 dark:border-amber-800/50 rounded-none" : "rounded-xl"
-                        )}
-                      >
-                        <div className="flex w-full justify-between items-center">
-                            <div className="flex items-center gap-2 lg:gap-3">
-                                <div className={cn(
-                                    "w-0.5 lg:w-1 h-4 lg:h-5 rounded-full transition-colors",
-                                    isExpanded ? "bg-amber-500" : "bg-zinc-200 dark:bg-zinc-700"
-                                )} />
-                                <div className="flex flex-col">
-                                    <span className="text-[11px] lg:text-[13px] font-black text-amber-800 dark:text-amber-500 uppercase tracking-widest leading-none">{title}</span>
-                                    {comm.compDate && (
-                                        <span className="text-[9px] lg:text-[10px] text-zinc-500 dark:text-zinc-400 font-medium mt-0.5">c. {comm.compDate[0]} CE</span>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-2 lg:gap-3">
-                                <span className={cn(
-                                    "text-zinc-400 transition-transform duration-300 text-[10px] lg:text-xs",
-                                    isExpanded ? "rotate-180" : ""
-                                )}>▼</span>
-                                
-                                {(!comm.text || comm.text.length === 0) && !aiTranslations[comm.ref] && (
-                                    <button 
-                                      onClick={(e) => { 
-                                          e.stopPropagation(); 
-                                          handleAiTranslate(comm); 
-                                      }}
-                                      disabled={translatingRefs[comm.ref]}
-                                      className={cn(
-                                        "flex items-center gap-1 px-1.5 py-0.5 lg:px-2 lg:py-1 rounded-md transition-all border disabled:opacity-80",
-                                        translatingRefs[comm.ref]
-                                          ? "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 border-blue-200/50 dark:border-blue-800/50 animate-pulse"
-                                          : "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 border-amber-200/50 dark:border-amber-800/50 hover:bg-amber-200 dark:hover:bg-amber-900/60"
-                                      )}
-                                    >
-                                      <span className="text-[10px] lg:text-xs leading-none">
-                                        {translatingRefs[comm.ref] ? '⏳' : '✨'}
-                                      </span>
-                                      <span className="text-[8px] lg:text-[10px] font-black uppercase tracking-tighter">
-                                          {translatingRefs[comm.ref] ? 'Translating...' : 'AI Translate'}
-                                      </span>
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                        
-                        {dh && (
-                            <div className={cn(
-                                "font-serif font-bold text-zinc-800 dark:text-zinc-100 transition-opacity mt-1",
-                                textZoom === 'sm' ? "text-base" : textZoom === 'md' ? "text-lg" : "text-xl",
-                                isExpanded ? "opacity-100" : "opacity-70"
-                            )} dir="rtl">
-                                {dh}
-                            </div>
-                        )}
-                      </button>
-                      
-                      {isExpanded && (
-                        <div className="px-4 lg:px-6 pb-4 lg:pb-6 pt-3 lg:pt-4 space-y-4 lg:space-y-5 animate-in slide-in-from-top-4 duration-300">
-                          <div dir="rtl" className={cn(
-                              "font-serif leading-loose dark:text-zinc-100 border-b border-zinc-100 dark:border-zinc-800 pb-4",
-                              textZoom === 'sm' ? "text-lg" : textZoom === 'md' ? "text-xl" : "text-2xl"
-                          )} dangerouslySetInnerHTML={{ __html: comm.he }} />
-                          
-                          {comm.text && (
-                            <div className={cn(
-                                "text-zinc-700 dark:text-zinc-300 leading-relaxed",
-                                textZoom === 'sm' ? "text-base" : textZoom === 'md' ? "text-lg" : "text-xl"
-                            )} dangerouslySetInnerHTML={{ __html: deTransliterate(comm.text) }} />
-                          )}
-
-                          {aiTranslations[comm.ref] && (
-                            <div className={cn(
-                                "text-amber-950 dark:text-amber-200 bg-amber-50/50 dark:bg-amber-950/30 p-4 lg:p-5 rounded-xl border border-amber-200/50 dark:border-amber-800/50 italic leading-relaxed shadow-inner max-w-none",
-                                textZoom === 'sm' ? "prose prose-xs dark:prose-invert text-sm" : 
-                                textZoom === 'md' ? "prose prose-sm lg:prose-zinc dark:prose-invert text-base lg:text-lg" : 
-                                "prose prose-base lg:prose-zinc dark:prose-invert text-lg lg:text-xl"
-                            )}>
-                              <ReactMarkdown>{aiTranslations[comm.ref]}</ReactMarkdown>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="text-zinc-400 dark:text-zinc-500 italic py-20 text-center flex flex-col items-center gap-3">
-                    <span className="text-2xl opacity-20">📜</span>
-                    <p className="text-[10px] uppercase tracking-widest font-bold">No commentaries</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+          onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
+        />
       </div>
 
-      {/* Original Layout Modal */}
-      {showPdfModal && hbPdfUrl && (
-        <>
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] animate-in fade-in duration-300" onClick={() => setShowPdfModal(false)} />
-            <div className="fixed inset-4 md:inset-10 bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl z-[101] overflow-hidden flex flex-col animate-in zoom-in-95 duration-300 border border-zinc-200 dark:border-zinc-800">
-                <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-zinc-50 dark:bg-zinc-900/50">
-                    <div className="flex items-center gap-3">
-                        <span className="text-xl">📄</span>
-                        <div>
-                            <h3 className="text-sm font-bold dark:text-zinc-100">Vilna Layout: {data?.ref}</h3>
-                            <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-medium">Source: HebrewBooks.org</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <a 
-                            href={hbPdfUrl} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="px-3 py-1.5 bg-zinc-200 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700 rounded-lg text-[10px] font-bold uppercase tracking-widest text-zinc-700 dark:text-zinc-300 transition-all"
-                        >
-                            Open in New Tab
-                        </a>
-                        <button 
-                            onClick={() => setShowPdfModal(false)}
-                            className="p-2 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors"
-                        >
-                            <span className="text-xl">✕</span>
-                        </button>
-                    </div>
-                </div>
-                <div className="flex-1 bg-zinc-100 dark:bg-black/40">
-                    <iframe 
-                        src={hbPdfUrl} 
-                        className="w-full h-full border-none"
-                        title="Original Vilna Layout"
-                    />
-                </div>
-            </div>
-        </>
+      {showPicker && (
+        <ReferenceModal
+          isOpen={showPicker}
+          currentRef={data?.ref || currentRef}
+          history={history}
+          bookmarks={bookmarks}
+          onClose={() => setShowPicker(false)}
+          onNavigate={(ref, seg) => navigateTo(ref, seg ?? 0)}
+          onRemoveBookmark={(ref, seg) =>
+            setBookmarks((prev) =>
+              prev.filter((b) => !(b.ref === ref && b.segmentIndex === seg))
+            )
+          }
+          onLoadDafYomi={() => void handleLoadDafYomi()}
+        />
       )}
+
+      <VilnaModal
+        isOpen={showVilnaModal}
+        refLabel={data?.ref || currentRef}
+        hbUrl={hbPdfUrl}
+        onClose={() => setShowVilnaModal(false)}
+      />
     </div>
   );
 }

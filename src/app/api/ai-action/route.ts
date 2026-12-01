@@ -2,126 +2,278 @@ import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = 'gemini-3.1-flash-lite';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
 const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
 
-async function callGemini(prompt: string) {
+type AiActionType = 'translate' | 'explain' | 'breakdown' | 'compare' | 'ask' | 'define';
+
+interface SurroundingContext {
+  prevSegments?: string[];
+  nextSegments?: string[];
+  rashiText?: string;
+  commentariesSummary?: string;
+  englishTranslation?: string;
+}
+
+interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface AiRequestBody {
+  action: AiActionType;
+  text?: string;
+  context?: string;
+  surroundingContext?: SurroundingContext;
+  question?: string;
+  term?: string;
+  history?: ChatTurn[];
+  stream?: boolean;
+}
+
+const SYSTEM_RULES = `You are a scholarly, lucid Talmud (Bavli) study partner (חברותא) and translator.
+CRITICAL TERMINOLOGY RULES:
+1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
+2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
+3. Be clear, accurate, and grounded directly in the provided text and context. Avoid filler.`;
+
+function formatSurroundingBlock(surrounding?: SurroundingContext): string {
+  if (!surrounding) return '';
+  const parts: string[] = [];
+
+  if (surrounding.prevSegments?.length) {
+    parts.push(`Preceding segment(s) on the דף:\n${surrounding.prevSegments.join('\n')}`);
+  }
+  if (surrounding.nextSegments?.length) {
+    parts.push(`Following segment(s) on the דף:\n${surrounding.nextSegments.join('\n')}`);
+  }
+  if (surrounding.englishTranslation) {
+    parts.push(`Reference Sefaria English:\n${surrounding.englishTranslation}`);
+  }
+  if (surrounding.rashiText) {
+    parts.push(`רש"י on this segment:\n${surrounding.rashiText}`);
+  }
+  if (surrounding.commentariesSummary) {
+    parts.push(`Key commentaries on this segment:\n${surrounding.commentariesSummary}`);
+  }
+
+  return parts.length ? `\n\n--- SURROUNDING STUDY CONTEXT ---\n${parts.join('\n\n')}` : '';
+}
+
+function buildPrompt(body: AiRequestBody): string | null {
+  const { action, text = '', context = 'Talmudic text', surroundingContext, question, term, history } = body;
+  const ctxBlock = formatSurroundingBlock(surroundingContext);
+
+  switch (action) {
+    case 'translate':
+      return `${SYSTEM_RULES}
+
+Task: Translate the following Talmudic commentary or text (Hebrew/Aramaic) into clear, modern English.
+- Provide a COMPLETE and exhaustive translation without omitting any clause.
+- Maintain logical flow and clarify elliptical Aramaic/Hebrew phrasing smoothly in brackets when helpful.
+
+Location / Source: ${context}
+Text to translate:
+"${text}"${ctxBlock}`;
+
+    case 'explain':
+      return `${SYSTEM_RULES}
+
+Task: Provide a clear, deeply insightful explanation of the active segment in context of the broader סוגיא.
+Use clean Markdown headings:
+### Core Point
+One concise sentence summarizing what this segment accomplishes in the גמרא.
+### Step-by-Step Reasoning
+Unpack who is speaking, what problem or claim is raised, and how it connects to the preceding/following lines.
+### Key Terms & Nuances
+Briefly highlight 2–4 pivotal Hebrew/Aramaic terms in this line.
+
+Location: ${context}
+Active segment:
+"${text}"${ctxBlock}`;
+
+    case 'breakdown':
+      return `${SYSTEM_RULES}
+
+Task: Map the logical שקלא וטריא (argument structure) of this segment and its immediate context using clean Markdown sections:
+### 1. Opening Question / Premise (קושיא / מימרא)
+### 2. Logical Steps & Evidence (ראיה / סברא)
+### 3. Resolution or Remaining Tension (תירוץ / תיובתא)
+### 4. Practical / Conceptual Takeaway
+
+Location: ${context}
+Active segment:
+"${text}"${ctxBlock}`;
+
+    case 'compare':
+      return `${SYSTEM_RULES}
+
+Task: Synthesize and compare the commentaries provided below on this segment (such as רש"י, תוספות, and other ראשונים/אחרונים).
+Use clean Markdown sections:
+### Core Interpretive Tension
+What difficulty in the גמרא are the commentators addressing?
+### Approaches Compared
+Compare each commentator's distinct approach concisely.
+### Summary Difference
+One sharp sentence capturing how they differ.
+
+Location: ${context}
+Active segment:
+"${text}"${ctxBlock}`;
+
+    case 'define':
+      return `${SYSTEM_RULES}
+
+Task: Give a crisp, high-signal explanation of the Aramaic/Hebrew word or phrase "${term || text}" as used in this Talmudic line.
+Keep it concise (under 140 words) with:
+- **Literal meaning**
+- **Logical role in a סוגיא** (e.g., introducing a proof, objection, or distinction)
+- **How it reads right here**
+
+Location: ${context}
+Full segment for context:
+"${text}"`;
+
+    case 'ask': {
+      const historyBlock =
+        history && history.length > 0
+          ? `\n\n--- PRIOR CHAVRUTA EXCHANGE ---\n${history
+              .slice(-6)
+              .map((m) => `${m.role === 'user' ? 'Student' : 'Chavruta'}: ${m.content}`)
+              .join('\n\n')}`
+          : '';
+      return `${SYSTEM_RULES}
+
+Task: Answer the student's question as an insightful חברותא grounded in the active segment and context. Be direct, thorough, and cite the relevant words from the text.
+
+Location: ${context}
+Active segment:
+"${text}"${ctxBlock}${historyBlock}
+
+Student's question:
+"${question || ''}"`;
+    }
+
+    default:
+      return null;
+  }
+}
+
+function shouldFallback(error: unknown): boolean {
+  const err = error as { message?: string };
+  const msg = err?.message?.toLowerCase() || '';
+  return (
+    msg.includes('not found') ||
+    msg.includes('404') ||
+    msg.includes('busy') ||
+    msg.includes('503') ||
+    msg.includes('overloaded') ||
+    msg.includes('429')
+  );
+}
+
+async function generateOnce(prompt: string, model: string): Promise<string> {
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  const response = await ai.models.generateContent({
+    model,
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    config: {
+      temperature: 0.15,
+      topK: 40,
+      topP: 0.95,
+      maxOutputTokens: 8192,
+    },
+  });
+  return response.text || '';
+}
+
+async function callGemini(prompt: string): Promise<string> {
   if (!GEMINI_API_KEY) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
 
-  console.log(`[AI] Starting request to ${GEMINI_MODEL}. Prompt length: ${prompt.length} chars.`);
-  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-
   try {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
+    return await generateOnce(prompt, GEMINI_MODEL);
+  } catch (error) {
+    console.warn(`[AI] Primary model ${GEMINI_MODEL} failed:`, error);
+    if (shouldFallback(error) && GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
+      console.log(`[AI] Falling back to ${GEMINI_FALLBACK_MODEL}`);
+      return await generateOnce(prompt, GEMINI_FALLBACK_MODEL);
+    }
+    throw error;
+  }
+}
+
+async function streamGeminiResponse(prompt: string): Promise<Response> {
+  const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+  const encoder = new TextEncoder();
+
+  const tryOpenStream = async (model: string) =>
+    ai.models.generateContentStream({
+      model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       config: {
-        temperature: 0.1,
+        temperature: 0.15,
         topK: 40,
         topP: 0.95,
         maxOutputTokens: 8192,
       },
     });
 
-    // The @google/genai v2 SDK provides a .text property on the response
-    const resultText = response.text || '';
-    
-    console.log(`[AI] ${GEMINI_MODEL} request completed. Response length: ${resultText.length} chars.`);
-    
-    if (resultText.length < 100 && prompt.length > 500) {
-       console.warn(`[AI] Warning: Response seems unusually short (${resultText.length} chars) compared to prompt (${prompt.length} chars).`);
-    }
-
-    return resultText;
-  } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.warn(`Primary model ${GEMINI_MODEL} failed:`, err);
-    
-    // Check if it's a model not found error or overloaded
-    const isModelError = err.message && (err.message.includes('not found') || err.message.includes('404'));
-    const isBusyError = err.message && (err.message.includes('busy') || err.message.includes('503') || err.message.includes('overloaded'));
-
-    if ((isBusyError || isModelError) && GEMINI_FALLBACK_MODEL) {
-      console.log(`[AI] Attempting to use fallback model: ${GEMINI_FALLBACK_MODEL}`);
-      try {
-        const fallbackAi = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-        const fallbackResponse = await fallbackAi.models.generateContent({
-          model: GEMINI_FALLBACK_MODEL,
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          config: {
-            temperature: 0.1,
-            topK: 40,
-            topP: 0.95,
-            maxOutputTokens: 8192,
-          },
-        });
-        
-        const fallbackResult = fallbackResponse.text || '';
-        console.log(`[AI] Fallback model ${GEMINI_FALLBACK_MODEL} completed. Response length: ${fallbackResult.length} chars.`);
-        return fallbackResult;
-      } catch (fallbackError) {
-        console.error(`[AI] Fallback model ${GEMINI_FALLBACK_MODEL} also failed:`, fallbackError);
-        throw fallbackError;
-      }
+  const streamIterable = await tryOpenStream(GEMINI_MODEL).catch(async (error) => {
+    if (shouldFallback(error) && GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
+      return tryOpenStream(GEMINI_FALLBACK_MODEL);
     }
     throw error;
-  }
+  });
+
+  const readable = new ReadableStream({
+    async start(controller) {
+      try {
+        for await (const chunk of streamIterable) {
+          const text = chunk.text || '';
+          if (text) {
+            controller.enqueue(encoder.encode(text));
+          }
+        }
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+
+  return new Response(readable, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+    },
+  });
 }
 
 export async function POST(req: Request) {
   try {
-    const { action, text, context } = await req.json();
+    const body = (await req.json()) as AiRequestBody;
+    const prompt = buildPrompt(body);
+
+    if (!prompt) {
+      return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    }
 
     if (!GEMINI_API_KEY) {
-      return NextResponse.json({ 
-        result: `[KEY REQUIRED] Please configure GEMINI_API_KEY in your .env file to use AI features.` 
-      });
+      const msg = '[KEY REQUIRED] Please configure GEMINI_API_KEY in your .env file to use AI features.';
+      if (body.stream) {
+        return new Response(msg, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
+      return NextResponse.json({ result: msg });
     }
 
-    if (action === 'translate') {
-      const prompt = `
-        Translate the following Talmudic text (Aramaic/Hebrew) into clear, modern English.
-        
-        CRITICAL RULES:
-        1. PROVIDE A COMPLETE AND EXHAUSTIVE TRANSLATION. Do not omit any part of the text.
-        2. DO NOT transliterate technical Talmudic terms (e.g., do not write "Mishna", "Gemara", "Shema", "Tanna", "Amora").
-        3. INSTEAD, use the original Hebrew/Aramaic script for these terms within the English sentence (e.g., write "the משנה says", "the גמרא asks").
-        4. Maintain the logical flow and explain any difficult metaphors if necessary for clarity.
-        5. If the text is long, continue until the entire segment is translated.
-        
-        Text to translate:
-        "${text}"
-        
-        Context: ${context || 'Talmudic commentary'}
-      `;
-
-      const result = await callGemini(prompt);
-      return NextResponse.json({ result });
+    if (body.stream) {
+      return await streamGeminiResponse(prompt);
     }
 
-    if (action === 'explain') {
-      const prompt = `
-        Provide a comprehensive and deep explanation of the following Talmudic section.
-        
-        CRITICAL RULES:
-        1. BE THOROUGH. Explain the background, the logic, and the conclusion.
-        2. DO NOT transliterate technical Talmudic terms.
-        3. USE the original Hebrew/Aramaic script for these terms within the English explanation.
-        4. Break down the logical argument and the significance of the discussion.
-        
-        Section text:
-        "${text}"
-        
-        Context: ${context || 'Talmudic tractate'}
-      `;
-
-      const result = await callGemini(prompt);
-      return NextResponse.json({ result });
-    }
-
-    return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
+    const result = await callGemini(prompt);
+    return NextResponse.json({ result });
   } catch (error: unknown) {
     console.error('AI Action Error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Internal Server Error';

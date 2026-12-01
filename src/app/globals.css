@@ -1,28 +1,174 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Base Theme Tokens (Parchment Default) */
+:root,
+html[data-theme="parchment"] {
+  --bg-app: #f5efe4;
+  --bg-surface: #fcf9f2;
+  --bg-elevated: #f3ebdc;
+  --bg-muted: #ebe1cf;
+  --bg-active: #fef3c7;
+  --border-subtle: #e5dac6;
+  --border-strong: #d4c3a3;
+  --text-primary: #1f1a14;
+  --text-secondary: #5c5042;
+  --text-muted: #8a7b69;
+  --accent: #b45309;
+  --accent-soft: rgba(180, 83, 9, 0.12);
+  --accent-emerald: #047857;
+  --accent-emerald-soft: rgba(4, 120, 87, 0.1);
+  --shadow-panel: 0 10px 30px -12px rgba(61, 44, 22, 0.12);
+}
+
+html[data-theme="light"] {
+  --bg-app: #f4f4f5;
+  --bg-surface: #ffffff;
+  --bg-elevated: #fafafa;
+  --bg-muted: #f1f5f9;
+  --bg-active: #fffbeb;
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent: #d97706;
+  --accent-soft: rgba(217, 119, 6, 0.12);
+  --accent-emerald: #059669;
+  --accent-emerald-soft: rgba(5, 150, 105, 0.1);
+  --shadow-panel: 0 10px 30px -12px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="dark"] {
+  --bg-app: #0d0c0a;
+  --bg-surface: #151310;
+  --bg-elevated: #1c1915;
+  --bg-muted: #26221c;
+  --bg-active: rgba(217, 119, 6, 0.16);
+  --border-subtle: #2b261f;
+  --border-strong: #3f372c;
+  --text-primary: #f2ece1;
+  --text-secondary: #c2b6a3;
+  --text-muted: #8c7f6c;
+  --accent: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-emerald: #34d399;
+  --accent-emerald-soft: rgba(52, 211, 153, 0.14);
+  --shadow-panel: 0 14px 36px -12px rgba(0, 0, 0, 0.6);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-sans-ui), system-ui, sans-serif;
+  --font-serif-en: var(--font-serif-en), Georgia, serif;
+  --font-serif-he: var(--font-serif-he), "Times New Roman", serif;
+  --font-mono: var(--font-mono-ui), monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.font-hebrew {
+  font-family: var(--font-serif-he), "Frank Ruhl Libre", "Times New Roman", serif;
+}
+
+.font-study-en {
+  font-family: var(--font-serif-en), Georgia, serif;
+}
+
+.hebrew-term {
+  font-family: var(--font-serif-he), "Frank Ruhl Libre", serif;
+  color: var(--accent);
+  font-weight: 600;
+  padding-inline: 0.15em;
+}
+
+/* Custom prose styling for streamed AI markdown responses */
+.ai-prose {
+  color: var(--text-primary);
+  line-height: 1.7;
+}
+
+.ai-prose h1,
+.ai-prose h2,
+.ai-prose h3,
+.ai-prose h4 {
+  color: var(--text-primary);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-top: 1.1em;
+  margin-bottom: 0.45em;
+}
+
+.ai-prose h3 {
+  font-size: 0.95em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.ai-prose h3:first-child {
+  margin-top: 0;
+}
+
+.ai-prose p {
+  margin-bottom: 0.75em;
+}
+
+.ai-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.ai-prose ul,
+.ai-prose ol {
+  padding-inline-start: 1.35em;
+  margin-bottom: 0.8em;
+}
+
+.ai-prose ul {
+  list-style-type: disc;
+}
+
+.ai-prose ol {
+  list-style-type: decimal;
+}
+
+.ai-prose li {
+  margin-bottom: 0.35em;
+}
+
+.ai-prose strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.ai-prose blockquote {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 0.85em;
+  margin: 0.75em 0;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+/* Subtle custom scrollbars */
+.study-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.study-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.study-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+.study-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 @layer utilities {

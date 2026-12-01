@@ -1,0 +1,58 @@
+import { ChatTurn, SurroundingContextPayload } from '@/components/types';
+
+export interface AiStreamPayload {
+  action: 'translate' | 'explain' | 'breakdown' | 'compare' | 'ask' | 'define';
+  text: string;
+  context: string;
+  surroundingContext?: SurroundingContextPayload;
+  question?: string;
+  term?: string;
+  history?: ChatTurn[];
+}
+
+export async function streamAiAction(
+  payload: AiStreamPayload,
+  onChunk: (accumulated: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  const response = await fetch('/api/ai-action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...payload, stream: true }),
+    signal,
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const data = (await response.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      // Ignore JSON parse fallback
+    }
+    throw new Error(message);
+  }
+
+  if (!response.body) {
+    const data = (await response.json()) as { result?: string; error?: string };
+    if (data.error) throw new Error(data.error);
+    const full = data.result || '';
+    onChunk(full);
+    return full;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let accumulated = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    accumulated += decoder.decode(value, { stream: true });
+    onChunk(accumulated);
+  }
+
+  accumulated += decoder.decode();
+  onChunk(accumulated);
+  return accumulated;
+}
