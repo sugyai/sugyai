@@ -2,8 +2,17 @@ import { NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
-const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
+const GEMINI_REASONING_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
+const GEMINI_FAST_MODEL = process.env.GEMINI_FAST_MODEL || 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
+
+function getModelChain(action: AiActionType): string[] {
+  const isFast = action === 'translate' || action === 'define';
+  const raw = isFast
+    ? [GEMINI_FAST_MODEL, GEMINI_REASONING_MODEL, GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite']
+    : [GEMINI_REASONING_MODEL, 'gemini-3.8-flash', GEMINI_FALLBACK_MODEL, 'gemini-2.5-flash-lite'];
+  return Array.from(new Set(raw.filter(Boolean)));
+}
 
 type AiActionType = 'translate' | 'explain' | 'breakdown' | 'compare' | 'ask' | 'define';
 
@@ -187,28 +196,32 @@ async function generateOnce(prompt: string, model: string): Promise<string> {
   return response.text || '';
 }
 
-async function callGemini(prompt: string): Promise<string> {
+async function callGemini(prompt: string, models: string[]): Promise<string> {
   if (!GEMINI_API_KEY) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
 
-  try {
-    return await generateOnce(prompt, GEMINI_MODEL);
-  } catch (error) {
-    console.warn(`[AI] Primary model ${GEMINI_MODEL} failed:`, error);
-    if (shouldFallback(error) && GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
-      console.log(`[AI] Falling back to ${GEMINI_FALLBACK_MODEL}`);
-      return await generateOnce(prompt, GEMINI_FALLBACK_MODEL);
+  let lastError: unknown;
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      return await generateOnce(prompt, model);
+    } catch (error) {
+      lastError = error;
+      console.warn(`[AI] Model ${model} failed:`, error);
+      if (!shouldFallback(error) || i === models.length - 1) {
+        throw error;
+      }
     }
-    throw error;
   }
+  throw lastError;
 }
 
-async function streamGeminiResponse(prompt: string): Promise<Response> {
+async function streamGeminiResponse(prompt: string, models: string[]): Promise<Response> {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   const encoder = new TextEncoder();
 
-  const tryOpenStream = async (model: string) =>
+  const tryOpenStream = (model: string) =>
     ai.models.generateContentStream({
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -220,17 +233,32 @@ async function streamGeminiResponse(prompt: string): Promise<Response> {
       },
     });
 
-  const streamIterable = await tryOpenStream(GEMINI_MODEL).catch(async (error) => {
-    if (shouldFallback(error) && GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
-      return tryOpenStream(GEMINI_FALLBACK_MODEL);
-    }
-    throw error;
-  });
+  let streamIterable: Awaited<ReturnType<typeof tryOpenStream>> | null = null;
+  let lastError: unknown;
 
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      streamIterable = await tryOpenStream(model);
+      break;
+    } catch (error) {
+      lastError = error;
+      console.warn(`[AI] Stream model ${model} failed:`, error);
+      if (!shouldFallback(error) || i === models.length - 1) {
+        throw error;
+      }
+    }
+  }
+
+  if (!streamIterable) {
+    throw lastError instanceof Error ? lastError : new Error('No available Gemini model');
+  }
+
+  const activeStream = streamIterable;
   const readable = new ReadableStream({
     async start(controller) {
       try {
-        for await (const chunk of streamIterable) {
+        for await (const chunk of activeStream) {
           const text = chunk.text || '';
           if (text) {
             controller.enqueue(encoder.encode(text));
@@ -268,11 +296,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ result: msg });
     }
 
+    const models = getModelChain(body.action);
+
     if (body.stream) {
-      return await streamGeminiResponse(prompt);
+      return await streamGeminiResponse(prompt, models);
     }
 
-    const result = await callGemini(prompt);
+    const result = await callGemini(prompt, models);
     return NextResponse.json({ result });
   } catch (error: unknown) {
     console.error('AI Action Error:', error);
