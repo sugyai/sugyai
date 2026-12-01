@@ -2,9 +2,11 @@
 
 import React, { useState, useMemo } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  Copy,
   Lightbulb,
   Loader2,
   Maximize2,
@@ -12,6 +14,7 @@ import {
   RotateCcw,
   ScrollText,
   Sparkles,
+  SquareArrowOutUpRight,
 } from 'lucide-react';
 import {
   CommentaryCategory,
@@ -20,6 +23,7 @@ import {
   deTransliterate,
   extractDivreiHamaschil,
   getCommentaryTitle,
+  stripHtml,
 } from '@/lib/sefaria';
 import { FocusedPanel, TextZoom } from './types';
 import { BidiMarkdown } from './BidiMarkdown';
@@ -39,6 +43,7 @@ interface CommentaryPaneProps {
   onFocusClick: () => void;
   onAiTranslate: (comm: SefariaCommentary) => void;
   onAiExplain: (comm: SefariaCommentary, force?: boolean) => void;
+  onPopout: (comm: SefariaCommentary) => void;
 }
 
 const FILTER_OPTIONS: Array<{ id: FilterKind; label: string }> = [
@@ -63,9 +68,24 @@ export function CommentaryPane({
   onFocusClick,
   onAiTranslate,
   onAiExplain,
+  onPopout,
 }: CommentaryPaneProps) {
   const [filter, setFilter] = useState<FilterKind>('all');
   const [expandedRefs, setExpandedRefs] = useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopy = async (key: string, content: string) => {
+    if (!content.trim()) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedKey(key);
+      setTimeout(() => {
+        setCopiedKey((curr) => (curr === key ? null : curr));
+      }, 1600);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
 
   const counts = useMemo(() => {
     const map: Record<FilterKind, number> = {
@@ -327,6 +347,17 @@ export function CommentaryPane({
 
                       <button
                         type="button"
+                        onClick={() => onPopout(comm)}
+                        className="p-1 rounded hover:opacity-75 cursor-pointer"
+                        style={{ color: 'var(--text-muted)' }}
+                        title="Pop out commentary in larger view"
+                        aria-label="Pop out commentary"
+                      >
+                        <SquareArrowOutUpRight className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() =>
                           setExpandedRefs((prev) => ({ ...prev, [comm.ref]: !prev[comm.ref] }))
                         }
@@ -365,22 +396,91 @@ export function CommentaryPane({
                     className="px-4 sm:px-5 pb-4 pt-3.5 border-t space-y-3.5"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
-                    <div
-                      dir="rtl"
-                      className={`font-hebrew leading-loose ${heSizeClass}`}
-                      style={{ color: 'var(--text-primary)' }}
-                      dangerouslySetInnerHTML={{ __html: comm.he }}
-                    />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[10px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          Original Text
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopy(`${comm.ref}:he`, stripHtml(comm.he))}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                            style={{
+                              color:
+                                copiedKey === `${comm.ref}:he`
+                                  ? 'var(--accent-emerald)'
+                                  : 'var(--text-muted)',
+                            }}
+                          >
+                            {copiedKey === `${comm.ref}:he` ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedKey === `${comm.ref}:he` ? 'Copied' : 'Copy'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onPopout(comm)}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            <SquareArrowOutUpRight className="w-3 h-3" />
+                            <span>Popout</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        dir="rtl"
+                        className={`font-hebrew leading-loose ${heSizeClass}`}
+                        style={{ color: 'var(--text-primary)' }}
+                        dangerouslySetInnerHTML={{ __html: comm.he }}
+                      />
+                    </div>
 
                     {hasEnglish && (
                       <div
-                        className={`font-study-en leading-relaxed pt-3 border-t ${enSizeClass}`}
-                        style={{
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                        dangerouslySetInnerHTML={{ __html: deTransliterate(comm.text) }}
-                      />
+                        className="pt-3 border-t space-y-1.5"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="text-[10px] font-semibold uppercase tracking-wider"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            Translation
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy(`${comm.ref}:en`, stripHtml(comm.text))
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                            style={{
+                              color:
+                                copiedKey === `${comm.ref}:en`
+                                  ? 'var(--accent-emerald)'
+                                  : 'var(--text-muted)',
+                            }}
+                          >
+                            {copiedKey === `${comm.ref}:en` ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedKey === `${comm.ref}:en` ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                        <div
+                          className={`font-study-en leading-relaxed ${enSizeClass}`}
+                          style={{ color: 'var(--text-secondary)' }}
+                          dangerouslySetInnerHTML={{ __html: deTransliterate(comm.text) }}
+                        />
+                      </div>
                     )}
 
                     {hasAi && (
@@ -391,12 +491,34 @@ export function CommentaryPane({
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        <div
-                          className="text-[10px] font-semibold uppercase tracking-wider mb-1.5 flex items-center gap-1"
-                          style={{ color: 'var(--accent)' }}
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>AI Translation</span>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <div
+                            className="text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1"
+                            style={{ color: 'var(--accent)' }}
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>AI Translation</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleCopy(`${comm.ref}:ai-tr`, aiTranslations[comm.ref])
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                            style={{
+                              color:
+                                copiedKey === `${comm.ref}:ai-tr`
+                                  ? 'var(--accent-emerald)'
+                                  : 'var(--text-muted)',
+                            }}
+                          >
+                            {copiedKey === `${comm.ref}:ai-tr` ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedKey === `${comm.ref}:ai-tr` ? 'Copied' : 'Copy'}</span>
+                          </button>
                         </div>
                         <BidiMarkdown>{aiTranslations[comm.ref]}</BidiMarkdown>
                       </div>
@@ -423,16 +545,42 @@ export function CommentaryPane({
                             <span>AI Explanation</span>
                           </div>
                           {!isExplaining && (
-                            <button
-                              type="button"
-                              onClick={() => onAiExplain(comm, true)}
-                              className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
-                              style={{ color: 'var(--text-muted)' }}
-                              title="Regenerate explanation"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Refresh</span>
-                            </button>
+                            <div className="flex items-center gap-2">
+                              {aiExplanations[comm.ref] && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopy(`${comm.ref}:exp`, aiExplanations[comm.ref])
+                                  }
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                                  style={{
+                                    color:
+                                      copiedKey === `${comm.ref}:exp`
+                                        ? 'var(--accent-emerald)'
+                                        : 'var(--text-muted)',
+                                  }}
+                                >
+                                  {copiedKey === `${comm.ref}:exp` ? (
+                                    <Check className="w-3 h-3" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                  <span>
+                                    {copiedKey === `${comm.ref}:exp` ? 'Copied' : 'Copy'}
+                                  </span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onAiExplain(comm, true)}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                                style={{ color: 'var(--text-muted)' }}
+                                title="Regenerate explanation"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Refresh</span>
+                              </button>
+                            </div>
                           )}
                         </div>
                         <BidiMarkdown>

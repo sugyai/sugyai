@@ -49,6 +49,7 @@ import { StudyHeader } from './StudyHeader';
 import { ReferenceModal } from './ReferenceModal';
 import { AiAssistantPanel } from './AiAssistantPanel';
 import { CommentaryPane } from './CommentaryPane';
+import { CommentaryModal } from './CommentaryModal';
 import { VilnaModal } from './VilnaModal';
 
 interface TalmudViewerProps {
@@ -96,6 +97,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const [focusedPanel, setFocusedPanel] = useState<FocusedPanel>('none');
   const [showPicker, setShowPicker] = useState(false);
   const [showVilnaModal, setShowVilnaModal] = useState(false);
+  const [popoutCommentary, setPopoutCommentary] = useState<SefariaCommentary | null>(null);
   const [loadingDafYomi, setLoadingDafYomi] = useState(false);
 
   // AI state (persisted commentary translations/explanations + rich segment modes)
@@ -714,6 +716,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       if (e.key === 'Escape') {
         setShowPicker(false);
         setShowVilnaModal(false);
+        setPopoutCommentary(null);
         return;
       }
 
@@ -723,7 +726,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable);
-      if (inInput || showPicker || showVilnaModal) return;
+      if (inInput || showPicker || showVilnaModal || popoutCommentary) return;
 
       if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
         e.preventDefault();
@@ -748,7 +751,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [data, prevRef, nextRef, showPicker, showVilnaModal, navigateTo, handleRunStudyMode]);
+  }, [data, prevRef, nextRef, showPicker, showVilnaModal, popoutCommentary, navigateTo, handleRunStudyMode]);
 
   const cycleTheme = () => {
     setTheme((prev) =>
@@ -1209,6 +1212,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           }}
           onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
           onAiExplain={(comm, force) => void handleAiExplainCommentary(comm, force)}
+          onPopout={(comm) => setPopoutCommentary(comm)}
         />
       </div>
 
@@ -1242,6 +1246,19 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           hbUrl={hbPdfUrl}
           onClose={() => setShowVilnaModal(false)}
           onSelectSegment={(idx) => setSelectedIndex(idx)}
+        />
+      )}
+
+      {popoutCommentary && (
+        <CommentaryModal
+          comm={popoutCommentary}
+          aiTranslation={aiTranslations[popoutCommentary.ref]}
+          isTranslating={Boolean(translatingRefs[popoutCommentary.ref])}
+          aiExplanation={aiExplanations[popoutCommentary.ref]}
+          isExplaining={Boolean(explainingRefs[popoutCommentary.ref])}
+          onClose={() => setPopoutCommentary(null)}
+          onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
+          onAiExplain={(comm, force) => void handleAiExplainCommentary(comm, force)}
         />
       )}
     </div>
