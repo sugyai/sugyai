@@ -65,10 +65,9 @@ function getModelChain(action: AiActionType): { isFast: boolean; models: string[
 }
 
 function getThinkingBudget(action: AiActionType): number {
-  // Keep Time-To-First-Token snappy on Flash models by capping or disabling hidden thinking tokens
-  if (action === 'translate' || action === 'define') return 0;
-  if (action === 'flowchart') return 256;
-  return 512;
+  // Disable hidden thinking tokens so Flash starts streaming immediately and finishes fast
+  if (action === 'compare' || action === 'flowchart') return 128;
+  return 0;
 }
 
 const SYSTEM_RULES = `You are a scholarly, thorough, and deeply helpful Talmud (Bavli) teacher and translator.
@@ -288,7 +287,13 @@ function shouldFallback(error: unknown): boolean {
 function isThinkingConfigError(error: unknown): boolean {
   const err = error as { message?: string };
   const msg = err?.message?.toLowerCase() || '';
-  return msg.includes('thinking') && (msg.includes('invalid') || msg.includes('400') || msg.includes('unsupported'));
+  return (
+    msg.includes('thinking') ||
+    msg.includes('invalid_argument') ||
+    msg.includes('invalid argument') ||
+    msg.includes('"code":400') ||
+    msg.includes('"code": 400')
+  );
 }
 
 function buildConfig(temperature: number, thinkingBudget: number, jsonMode: boolean, includeThinking: boolean) {
@@ -434,6 +439,7 @@ async function streamGeminiResponse(
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
     },
   });
 }
