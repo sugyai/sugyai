@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   ExternalLink,
@@ -57,8 +57,6 @@ export function VilnaModal({
   const [activeSeg, setActiveSeg] = useState(selectedIndex);
   const [scale, setScale] = useState(1);
 
-  const modalRootRef = useRef<HTMLDivElement | null>(null);
-
   const parsed = useMemo(() => parseReferenceInput(data?.ref || refLabel), [data?.ref, refLabel]);
   const isAmudAlef = (parsed?.side ?? 'a') === 'a';
 
@@ -92,7 +90,7 @@ export function VilnaModal({
   ) => {
     setActiveSeg(segIndex);
     requestAnimationFrame(() => {
-      const root = modalRootRef.current;
+      const root = document.getElementById('vilna-modal-root');
       if (!root) return;
       (['gemara', 'rashi', 'tosafot'] as const).forEach((col) => {
         if (col === source) return;
@@ -214,7 +212,7 @@ export function VilnaModal({
       />
 
       <div
-        ref={modalRootRef}
+        id="vilna-modal-root"
         className="relative z-10 w-full h-full max-w-6xl max-h-[92vh] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
         style={{
           backgroundColor: 'var(--bg-app)',
