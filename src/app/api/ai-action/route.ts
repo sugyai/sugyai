@@ -40,12 +40,12 @@ interface AiRequestBody {
   stream?: boolean;
 }
 
-const SYSTEM_RULES = `You are a concise, scholarly Talmud (Bavli) translator and commentator.
+const SYSTEM_RULES = `You are a scholarly, thorough, and deeply helpful Talmud (Bavli) teacher and translator.
 CRITICAL RULES:
 1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
 2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
-3. NEVER include greetings, roleplay, preambles, or meta-commentary (e.g. no "Greetings", "Sure", "Here is the translation", "Let's dive in", or "adhering to your rules"). Begin immediately with the requested content.
-4. Be accurate and grounded directly in the provided text and context.`;
+3. NEVER include greetings, roleplay, preambles, or meta-commentary (e.g. no "Greetings", "Sure", "Here is the explanation", "Let's dive in", or "adhering to your rules"). Begin immediately with the requested content.
+4. Ground your explanation in the provided text and context, and feel free to unpack implicit background assumptions, Halakhic or scriptural context, and intermediate logical steps so a learner truly understands the סוגיא.`;
 
 function formatSurroundingBlock(surrounding?: SurroundingContext): string {
   if (!surrounding) return '';
@@ -90,14 +90,14 @@ Text to translate:
     case 'explain':
       return `${SYSTEM_RULES}
 
-Task: Provide a clear, deeply insightful explanation of the active segment in context of the broader סוגיא.
+Task: Write a rich, clear, teacher-level study guide explaining the active segment within the flow of the broader סוגיא. Do not be terse—take the space needed to make every implicit assumption and logical leap crystal clear.
 Use clean Markdown headings:
-### Core Point
-One concise sentence summarizing what this segment accomplishes in the גמרא.
-### Step-by-Step Reasoning
-Unpack who is speaking, what problem or claim is raised, and how it connects to the preceding/following lines.
+### Core Point & Context
+Explain what this segment is doing in the גמרא and how it connects to the preceding and following lines.
+### Step-by-Step Walkthrough
+Walk through the reasoning carefully: who is speaking, what background law or verse is being assumed, why the question or proof works, and any subtle distinctions being made.
 ### Key Terms & Nuances
-Briefly highlight 2–4 pivotal Hebrew/Aramaic terms in this line.
+Explain the pivotal Hebrew/Aramaic phrases in this line and how they carry the argument forward.
 
 Location: ${context}
 Active segment:
@@ -106,14 +106,14 @@ Active segment:
     case 'explain_commentary':
       return `${SYSTEM_RULES}
 
-Task: Explain this Talmudic commentary clearly in the context of the גמרא segment it is commenting on.
+Task: Write a thorough, helpful study explanation of this Talmudic commentary in the context of the גמרא segment it addresses. Unpack all elliptical phrasing, unspoken assumptions, and logical steps so a student can follow the commentator effortlessly.
 Use clean Markdown headings:
-### Why This Comment Is Needed
-What ambiguity, question, or textual nuance in the גמרא prompted this commentary?
-### Step-by-Step Explanation
-Unpack the commentator's reasoning clearly and thoroughly.
-### Key Takeaway
-One concise sentence summarizing how this insight affects our understanding of the סוגיא.
+### What Prompted This Comment
+Explain the exact textual nuance, ambiguity, or difficulty in the גמרא that bothered the commentator.
+### Detailed Walkthrough
+Walk through the commentator's argument step by step, filling in any assumed background, verses, or related principles.
+### Why It Matters to the סוגיא
+Explain how this commentary sharpens or reshapes our reading of the גמרא.
 
 Commentary Source: ${context}
 Commentary text:
@@ -122,11 +122,11 @@ Commentary text:
     case 'breakdown':
       return `${SYSTEM_RULES}
 
-Task: Map the logical שקלא וטריא (argument structure) of this segment and its immediate context using clean Markdown sections:
+Task: Map the full שקלא וטריא (argument structure) of this segment and its surrounding context in generous, clear detail so a learner can trace every move:
 ### 1. Opening Question / Premise (קושיא / מימרא)
-### 2. Logical Steps & Evidence (ראיה / סברא)
+### 2. Logical Steps, Assumptions & Evidence (ראיה / סברא)
 ### 3. Resolution or Remaining Tension (תירוץ / תיובתא)
-### 4. Practical / Conceptual Takeaway
+### 4. Conceptual & Practical Takeaway
 
 Location: ${context}
 Active segment:
@@ -135,14 +135,14 @@ Active segment:
     case 'compare':
       return `${SYSTEM_RULES}
 
-Task: Synthesize and compare the commentaries provided below on this segment (such as רש"י, תוספות, and other ראשונים/אחרונים).
+Task: Thoroughly synthesize and compare the commentaries provided below on this segment (such as רש"י, תוספות, and other ראשונים/אחרונים). Explain the underlying reasoning behind each approach rather than just summarizing in a single line.
 Use clean Markdown sections:
 ### Core Interpretive Tension
-What difficulty in the גמרא are the commentators addressing?
+What underlying difficulty in the גמרא are the commentators grappling with?
 ### Approaches Compared
-Compare each commentator's distinct approach concisely.
-### Summary Difference
-One sharp sentence capturing how they differ.
+Walk through each commentator's distinct approach, explaining both what they say and why they take that position.
+### Key Conceptual Divide
+Highlight the deeper conceptual or methodological difference separating them.
 
 Location: ${context}
 Active segment:
@@ -151,11 +151,10 @@ Active segment:
     case 'define':
       return `${SYSTEM_RULES}
 
-Task: Give a crisp, high-signal explanation of the Aramaic/Hebrew word or phrase "${term || text}" as used in this Talmudic line.
-Keep it concise (under 140 words) with:
-- **Literal meaning**
-- **Logical role in a סוגיא** (e.g., introducing a proof, objection, or distinction)
-- **How it reads right here**
+Task: Explain the Aramaic/Hebrew word or phrase "${term || text}" clearly and helpfully as used in this Talmudic line, covering:
+- **Literal meaning & root**
+- **Logical role in a סוגיא** (how the גמרא typically deploys this phrase)
+- **How it functions right here** in the active segment
 
 Location: ${context}
 Full segment for context:
@@ -171,7 +170,7 @@ Full segment for context:
           : '';
       return `${SYSTEM_RULES}
 
-Task: Directly answer the user's question grounded in the active segment and context. Be thorough, cite the relevant words from the text, and do not include any greeting or preamble.
+Task: Give a thorough, thoughtful, well-explained answer to the user's question grounded in the active segment and context. Cite the relevant words from the text, walk through any subtle logic or background assumptions, and do not include any greeting or preamble.
 
 Location: ${context}
 Active segment:
@@ -199,13 +198,13 @@ function shouldFallback(error: unknown): boolean {
   );
 }
 
-async function generateOnce(prompt: string, model: string): Promise<string> {
+async function generateOnce(prompt: string, model: string, temperature: number): Promise<string> {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   const response = await ai.models.generateContent({
     model,
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     config: {
-      temperature: 0.15,
+      temperature,
       topK: 40,
       topP: 0.95,
       maxOutputTokens: 8192,
@@ -214,7 +213,7 @@ async function generateOnce(prompt: string, model: string): Promise<string> {
   return response.text || '';
 }
 
-async function callGemini(prompt: string, models: string[]): Promise<string> {
+async function callGemini(prompt: string, models: string[], temperature: number): Promise<string> {
   if (!GEMINI_API_KEY) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
@@ -223,7 +222,7 @@ async function callGemini(prompt: string, models: string[]): Promise<string> {
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
     try {
-      return await generateOnce(prompt, model);
+      return await generateOnce(prompt, model, temperature);
     } catch (error) {
       lastError = error;
       console.warn(`[AI] Model ${model} failed:`, error);
@@ -235,7 +234,11 @@ async function callGemini(prompt: string, models: string[]): Promise<string> {
   throw lastError;
 }
 
-async function streamGeminiResponse(prompt: string, models: string[]): Promise<Response> {
+async function streamGeminiResponse(
+  prompt: string,
+  models: string[],
+  temperature: number
+): Promise<Response> {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
   const encoder = new TextEncoder();
 
@@ -244,7 +247,7 @@ async function streamGeminiResponse(prompt: string, models: string[]): Promise<R
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       config: {
-        temperature: 0.15,
+        temperature,
         topK: 40,
         topP: 0.95,
         maxOutputTokens: 8192,
@@ -315,12 +318,13 @@ export async function POST(req: Request) {
     }
 
     const models = getModelChain(body.action);
+    const temperature = body.action === 'translate' ? 0.15 : 0.35;
 
     if (body.stream) {
-      return await streamGeminiResponse(prompt, models);
+      return await streamGeminiResponse(prompt, models, temperature);
     }
 
-    const result = await callGemini(prompt, models);
+    const result = await callGemini(prompt, models, temperature);
     return NextResponse.json({ result });
   } catch (error: unknown) {
     console.error('AI Action Error:', error);
