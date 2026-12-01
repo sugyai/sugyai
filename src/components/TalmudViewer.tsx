@@ -70,6 +70,7 @@ const STORAGE_KEYS = {
   bookmarks: 'sugyai_bookmarks',
   history: 'sugyai_history',
   aiCache: 'sugyai_ai_translations',
+  aiExplainCache: 'sugyai_ai_explanations',
 } as const;
 
 export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewerProps) {
@@ -95,9 +96,11 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const [showVilnaModal, setShowVilnaModal] = useState(false);
   const [loadingDafYomi, setLoadingDafYomi] = useState(false);
 
-  // AI state (persisted commentary translations + rich segment modes)
+  // AI state (persisted commentary translations/explanations + rich segment modes)
   const [aiTranslations, setAiTranslations] = useState<Record<string, string>>({});
   const [translatingRefs, setTranslatingRefs] = useState<Record<string, boolean>>({});
+  const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
+  const [explainingRefs, setExplainingRefs] = useState<Record<string, boolean>>({});
   const [segmentModes, setSegmentModes] = useState<
     Record<string, Partial<Record<AiStudyMode, string>>>
   >({});
@@ -170,6 +173,13 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         // Ignore malformed localStorage
       }
 
+      try {
+        const rawExplain = localStorage.getItem(STORAGE_KEYS.aiExplainCache);
+        if (rawExplain) setAiExplanations(JSON.parse(rawExplain) as Record<string, string>);
+      } catch {
+        // Ignore malformed localStorage
+      }
+
       hydratedRef.current = true;
     }
 
@@ -208,6 +218,11 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     if (!isClient || !hydratedRef.current) return;
     localStorage.setItem(STORAGE_KEYS.aiCache, JSON.stringify(aiTranslations));
   }, [aiTranslations, isClient]);
+
+  useEffect(() => {
+    if (!isClient || !hydratedRef.current) return;
+    localStorage.setItem(STORAGE_KEYS.aiExplainCache, JSON.stringify(aiExplanations));
+  }, [aiExplanations, isClient]);
 
   // Sync ref & segment to URL + localStorage
   useEffect(() => {
@@ -499,6 +514,40 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       }
     },
     [aiTranslations, data, selectedIndex]
+  );
+
+  const handleAiExplainCommentary = useCallback(
+    async (comm: SefariaCommentary, force = false) => {
+      if (!force && aiExplanations[comm.ref]) return;
+      setExplainingRefs((prev) => ({ ...prev, [comm.ref]: true }));
+      try {
+        await streamAiAction(
+          {
+            action: 'explain_commentary',
+            text: stripHtml(comm.he),
+            context: `${getCommentaryTitle(comm)} (${comm.ref})`,
+            surroundingContext: data?.he?.[selectedIndex]
+              ? {
+                  prevSegments: [stripHtml(data.he[selectedIndex])],
+                  englishTranslation: data.text?.[selectedIndex]
+                    ? stripHtml(data.text[selectedIndex])
+                    : undefined,
+                  commentariesSummary: comm.text ? stripHtml(comm.text) : undefined,
+                }
+              : undefined,
+          },
+          (accumulated) => {
+            setAiExplanations((prev) => ({ ...prev, [comm.ref]: accumulated }));
+          }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Explanation failed';
+        setToast(`Explanation failed: ${msg}`);
+      } finally {
+        setExplainingRefs((prev) => ({ ...prev, [comm.ref]: false }));
+      }
+    },
+    [aiExplanations, data, selectedIndex]
   );
 
   const handleLoadDafYomi = useCallback(async () => {
@@ -1031,6 +1080,8 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           focusedPanel={focusedPanel}
           aiTranslations={aiTranslations}
           translatingRefs={translatingRefs}
+          aiExplanations={aiExplanations}
+          explainingRefs={explainingRefs}
           className={`${activeTab === 'commentary' ? 'flex flex-1' : 'hidden lg:flex'} ${panelBasis(
             'commentary'
           )}`}
@@ -1043,6 +1094,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
             }
           }}
           onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
+          onAiExplain={(comm, force) => void handleAiExplainCommentary(comm, force)}
         />
       </div>
 

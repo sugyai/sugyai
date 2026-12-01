@@ -14,7 +14,7 @@ function getModelChain(action: AiActionType): string[] {
   return Array.from(new Set(raw.filter(Boolean)));
 }
 
-type AiActionType = 'translate' | 'explain' | 'breakdown' | 'compare' | 'ask' | 'define';
+type AiActionType = 'translate' | 'explain' | 'explain_commentary' | 'breakdown' | 'compare' | 'ask' | 'define';
 
 interface SurroundingContext {
   prevSegments?: string[];
@@ -101,6 +101,22 @@ Briefly highlight 2–4 pivotal Hebrew/Aramaic terms in this line.
 
 Location: ${context}
 Active segment:
+"${text}"${ctxBlock}`;
+
+    case 'explain_commentary':
+      return `${SYSTEM_RULES}
+
+Task: Explain this Talmudic commentary clearly in the context of the גמרא segment it is commenting on.
+Use clean Markdown headings:
+### Why This Comment Is Needed
+What ambiguity, question, or textual nuance in the גמרא prompted this commentary?
+### Step-by-Step Explanation
+Unpack the commentator's reasoning clearly and thoroughly.
+### Key Takeaway
+One concise sentence summarizing how this insight affects our understanding of the סוגיא.
+
+Commentary Source: ${context}
+Commentary text:
 "${text}"${ctxBlock}`;
 
     case 'breakdown':

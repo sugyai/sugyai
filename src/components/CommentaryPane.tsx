@@ -6,9 +6,11 @@ import {
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  Lightbulb,
   Loader2,
   Maximize2,
   Minimize2,
+  RotateCcw,
   ScrollText,
   Sparkles,
 } from 'lucide-react';
@@ -30,10 +32,13 @@ interface CommentaryPaneProps {
   focusedPanel: FocusedPanel;
   aiTranslations: Record<string, string>;
   translatingRefs: Record<string, boolean>;
+  aiExplanations: Record<string, string>;
+  explainingRefs: Record<string, boolean>;
   className?: string;
   onToggleFocus: () => void;
   onFocusClick: () => void;
   onAiTranslate: (comm: SefariaCommentary) => void;
+  onAiExplain: (comm: SefariaCommentary, force?: boolean) => void;
 }
 
 const FILTER_OPTIONS: Array<{ id: FilterKind; label: string }> = [
@@ -51,10 +56,13 @@ export function CommentaryPane({
   focusedPanel,
   aiTranslations,
   translatingRefs,
+  aiExplanations,
+  explainingRefs,
   className = '',
   onToggleFocus,
   onFocusClick,
   onAiTranslate,
+  onAiExplain,
 }: CommentaryPaneProps) {
   const [filter, setFilter] = useState<FilterKind>('all');
   const [expandedRefs, setExpandedRefs] = useState<Record<string, boolean>>({});
@@ -217,6 +225,8 @@ export function CommentaryPane({
             const hasEnglish = Boolean(comm.text && comm.text.length > 0);
             const hasAi = Boolean(aiTranslations[comm.ref]);
             const isTranslating = Boolean(translatingRefs[comm.ref]);
+            const hasExplanation = Boolean(aiExplanations[comm.ref]);
+            const isExplaining = Boolean(explainingRefs[comm.ref]);
 
             return (
               <article
@@ -282,7 +292,7 @@ export function CommentaryPane({
                     )}
                   </button>
 
-                  <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5">
+                  <div className="flex items-center gap-1.5 flex-shrink-0 pt-0.5 flex-wrap justify-end">
                     {!hasEnglish && !hasAi && (
                       <button
                         type="button"
@@ -297,13 +307,39 @@ export function CommentaryPane({
                           borderColor: 'var(--accent)',
                           color: 'var(--accent)',
                         }}
+                        title="Translate commentary with AI"
                       >
                         {isTranslating ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
                         ) : (
                           <Sparkles className="w-3 h-3" />
                         )}
-                        <span>{isTranslating ? 'Translating' : 'AI Translate'}</span>
+                        <span>{isTranslating ? 'Translating' : 'Translate'}</span>
+                      </button>
+                    )}
+
+                    {!hasExplanation && (
+                      <button
+                        type="button"
+                        disabled={isExplaining}
+                        onClick={() => {
+                          setExpandedRefs((prev) => ({ ...prev, [comm.ref]: true }));
+                          onAiExplain(comm);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-60"
+                        style={{
+                          backgroundColor: 'var(--accent-emerald-soft)',
+                          borderColor: 'var(--accent-emerald)',
+                          color: 'var(--accent-emerald)',
+                        }}
+                        title="Explain commentary in context of the Gemara"
+                      >
+                        {isExplaining ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Lightbulb className="w-3 h-3" />
+                        )}
+                        <span>{isExplaining ? 'Explaining' : 'Explain'}</span>
                       </button>
                     )}
 
@@ -365,6 +401,45 @@ export function CommentaryPane({
                           <span>AI Translation</span>
                         </div>
                         <ReactMarkdown>{aiTranslations[comm.ref]}</ReactMarkdown>
+                      </div>
+                    )}
+
+                    {(hasExplanation || isExplaining) && (
+                      <div
+                        className={`p-3.5 rounded-xl border ai-prose ${enSizeClass}`}
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor: 'var(--accent-emerald)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <div
+                            className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1"
+                            style={{ color: 'var(--accent-emerald)' }}
+                          >
+                            {isExplaining ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Lightbulb className="w-3 h-3" />
+                            )}
+                            <span>AI Explanation</span>
+                          </div>
+                          {!isExplaining && (
+                            <button
+                              type="button"
+                              onClick={() => onAiExplain(comm, true)}
+                              className="inline-flex items-center gap-1 text-[10px] font-medium hover:opacity-80 cursor-pointer"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="Regenerate explanation"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Refresh</span>
+                            </button>
+                          )}
+                        </div>
+                        <ReactMarkdown>
+                          {aiExplanations[comm.ref] || 'Analyzing commentary...'}
+                        </ReactMarkdown>
                       </div>
                     )}
                   </div>

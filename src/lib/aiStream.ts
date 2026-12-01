@@ -1,7 +1,7 @@
 import { ChatTurn, SurroundingContextPayload } from '@/components/types';
 
 export interface AiStreamPayload {
-  action: 'translate' | 'explain' | 'breakdown' | 'compare' | 'ask' | 'define';
+  action: 'translate' | 'explain' | 'explain_commentary' | 'breakdown' | 'compare' | 'ask' | 'define';
   text: string;
   context: string;
   surroundingContext?: SurroundingContextPayload;
