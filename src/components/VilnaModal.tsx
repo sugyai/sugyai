@@ -57,9 +57,7 @@ export function VilnaModal({
   const [activeSeg, setActiveSeg] = useState(selectedIndex);
   const [scale, setScale] = useState(1);
 
-  const gemaraRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const rashiRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const tosafotRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const modalRootRef = useRef<HTMLDivElement | null>(null);
 
   const parsed = useMemo(() => parseReferenceInput(data?.ref || refLabel), [data?.ref, refLabel]);
   const isAmudAlef = (parsed?.side ?? 'a') === 'a';
@@ -94,24 +92,15 @@ export function VilnaModal({
   ) => {
     setActiveSeg(segIndex);
     requestAnimationFrame(() => {
-      if (source !== 'gemara') {
-        gemaraRefs.current[segIndex]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }
-      if (source !== 'rashi') {
-        rashiRefs.current[segIndex]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }
-      if (source !== 'tosafot') {
-        tosafotRefs.current[segIndex]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }
+      const root = modalRootRef.current;
+      if (!root) return;
+      (['gemara', 'rashi', 'tosafot'] as const).forEach((col) => {
+        if (col === source) return;
+        const el = root.querySelector<HTMLElement>(
+          `[data-vilna-col="${col}"][data-vilna-seg="${segIndex}"]`
+        );
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
     });
   };
 
@@ -122,9 +111,6 @@ export function VilnaModal({
     kind: 'rashi' | 'tosafot',
     matchCount: number
   ) => {
-    const refMap = kind === 'rashi' ? rashiRefs : tosafotRefs;
-    const seenSegments = new Set<number>();
-
     return (
       <div className="flex flex-col min-w-0 md:h-full md:min-h-0">
         {/* Sticky Column Header with Active Match Indicator */}
@@ -172,17 +158,12 @@ export function VilnaModal({
             <div className="space-y-2.5 pb-4">
               {items.map(({ comm, segmentIndex }, idx) => {
                 const highlighted = segmentIndex === activeSeg;
-                const isFirstForSegment = !seenSegments.has(segmentIndex);
-                seenSegments.add(segmentIndex);
 
                 return (
                   <div
                     key={`${comm.ref}-${idx}`}
-                    ref={(el) => {
-                      if (isFirstForSegment) {
-                        refMap.current[segmentIndex] = el;
-                      }
-                    }}
+                    data-vilna-col={kind}
+                    data-vilna-seg={segmentIndex}
                     onClick={() => selectAndGlide(segmentIndex, kind)}
                     className="rounded-lg px-2.5 py-2 transition-colors cursor-pointer border"
                     style={{
@@ -233,6 +214,7 @@ export function VilnaModal({
       />
 
       <div
+        ref={modalRootRef}
         className="relative z-10 w-full h-full max-w-6xl max-h-[92vh] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
         style={{
           backgroundColor: 'var(--bg-app)',
@@ -425,9 +407,8 @@ export function VilnaModal({
                     return (
                       <div
                         key={index}
-                        ref={(el) => {
-                          gemaraRefs.current[index] = el;
-                        }}
+                        data-vilna-col="gemara"
+                        data-vilna-seg={index}
                         onClick={() => selectAndGlide(index, 'gemara')}
                         className="rounded-lg px-2.5 py-2 transition-colors cursor-pointer border"
                         style={{
