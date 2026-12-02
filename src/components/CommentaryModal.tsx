@@ -121,7 +121,7 @@ export function CommentaryModal({
       />
 
       <div
-        className="relative z-10 w-full max-w-4xl max-h-[90vh] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
+        className="relative z-10 w-full max-w-6xl max-h-[90vh] lg:h-[88vh] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -218,141 +218,186 @@ export function CommentaryModal({
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto study-scroll p-4 sm:p-6 lg:p-8 space-y-6">
-          {/* Original Hebrew/Aramaic Section */}
-          <section
-            className="rounded-xl border p-4 sm:p-6 space-y-3"
+        {/* Body: Stacked on mobile (< lg), Side-by-Side independent columns on desktop (lg+) */}
+        <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row">
+          {/* Left Pane (Desktop): Original Hebrew/Aramaic Text */}
+          <div
+            className="lg:w-[42%] lg:flex-shrink-0 lg:border-r lg:overflow-y-auto study-scroll p-4 sm:p-6"
             style={{
               backgroundColor: 'var(--bg-elevated)',
               borderColor: 'var(--border-subtle)',
             }}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-[11px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Original Text {dh ? '· ד״ה' : ''}
-              </span>
-              {renderCopyButton('he', 'Copy Text', () => copyHebrewRich(comm.he))}
-            </div>
-            <div
-              dir="rtl"
-              className="font-hebrew text-xl sm:text-2xl leading-[2]"
-              style={{ color: 'var(--text-primary)' }}
-              dangerouslySetInnerHTML={{ __html: comm.he }}
-            />
-          </section>
-
-          {/* Translation Section */}
-          {(hasSefariaEn || aiTranslation || isTranslating) && (
-            <section
-              className="rounded-xl border p-4 sm:p-6 space-y-3"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
+            <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div
-                  className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5"
-                  style={{ color: 'var(--accent)' }}
+                <span
+                  className="text-[11px] font-bold uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted)' }}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>
-                    {hasSefariaEn && aiTranslation
-                      ? 'Sefaria & AI Translation'
-                      : hasSefariaEn
-                        ? 'Sefaria Translation'
-                        : 'AI Translation'}
-                  </span>
-                </div>
-                {hasTranslation &&
-                  renderCopyButton('translation', 'Copy Translation', handleCopyTranslation)}
+                  Original Text {dh ? '· ד״ה' : ''}
+                </span>
+                {renderCopyButton('he', 'Copy Text', () => copyHebrewRich(comm.he))}
               </div>
-
-              {hasSefariaEn && (
-                <div
-                  className="font-study-en text-base sm:text-lg leading-[1.8]"
-                  style={{ color: 'var(--text-primary)' }}
-                  dangerouslySetInnerHTML={{ __html: deTransliterate(comm.text) }}
-                />
-              )}
-
-              {(aiTranslation || isTranslating) && (
-                <div
-                  className={`ai-prose text-base sm:text-lg ${
-                    hasSefariaEn ? 'pt-3 border-t' : ''
-                  }`}
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <BidiMarkdown>{aiTranslation || 'Translating...'}</BidiMarkdown>
-                </div>
-              )}
+              <div
+                dir="rtl"
+                className="font-hebrew text-xl sm:text-2xl leading-[2]"
+                style={{ color: 'var(--text-primary)' }}
+                dangerouslySetInnerHTML={{ __html: comm.he }}
+              />
             </section>
-          )}
+          </div>
 
-          {/* AI Explanation Section */}
-          {(aiExplanation || isExplaining) && (
-            <section
-              className="rounded-xl border p-4 sm:p-6 space-y-3"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                borderColor: 'var(--border-strong)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div
-                  className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5"
-                  style={{ color: 'var(--accent-emerald)' }}
-                >
-                  {isExplaining ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
+          {/* Right Pane (Desktop): Translation, AI Explanation & Follow-Up */}
+          <div className="lg:flex-1 lg:overflow-y-auto study-scroll p-4 sm:p-6 space-y-5">
+            {!hasTranslation && !isTranslating && !aiExplanation && !isExplaining && (
+              <div
+                className="rounded-xl border border-dashed p-6 sm:p-8 text-center space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  Generate a translation or in-depth explanation alongside the original text.
+                </p>
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => onAiTranslate(comm)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent)',
+                    }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>AI Translate</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAiExplain(comm)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--accent-emerald-soft)',
+                      color: 'var(--accent-emerald)',
+                    }}
+                  >
                     <Lightbulb className="w-3.5 h-3.5" />
-                  )}
-                  <span>AI Explanation</span>
+                    <span>AI Explain</span>
+                  </button>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {aiExplanation &&
-                    !isExplaining &&
-                    renderCopyButton('explanation', 'Copy Explanation', () =>
-                      copyMarkdownRich(aiExplanation)
+              </div>
+            )}
+
+            {/* Translation Section */}
+            {(hasSefariaEn || aiTranslation || isTranslating) && (
+              <section
+                className="rounded-xl border p-4 sm:p-5 space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {hasSefariaEn && aiTranslation
+                        ? 'Sefaria & AI Translation'
+                        : hasSefariaEn
+                          ? 'Sefaria Translation'
+                          : 'AI Translation'}
+                    </span>
+                  </div>
+                  {hasTranslation &&
+                    renderCopyButton('translation', 'Copy Translation', handleCopyTranslation)}
+                </div>
+
+                {hasSefariaEn && (
+                  <div
+                    className="font-study-en text-base sm:text-lg leading-[1.8]"
+                    style={{ color: 'var(--text-primary)' }}
+                    dangerouslySetInnerHTML={{ __html: deTransliterate(comm.text) }}
+                  />
+                )}
+
+                {(aiTranslation || isTranslating) && (
+                  <div
+                    className={`ai-prose text-base sm:text-lg ${
+                      hasSefariaEn ? 'pt-3 border-t' : ''
+                    }`}
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <BidiMarkdown>{aiTranslation || 'Translating...'}</BidiMarkdown>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* AI Explanation Section */}
+            {(aiExplanation || isExplaining) && (
+              <section
+                className="rounded-xl border p-4 sm:p-5 space-y-3"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div
+                    className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5"
+                    style={{ color: 'var(--accent-emerald)' }}
+                  >
+                    {isExplaining ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Lightbulb className="w-3.5 h-3.5" />
                     )}
-                  {!isExplaining && (
-                    <button
-                      type="button"
-                      onClick={() => onAiExplain(comm, true)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium hover:opacity-80 cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-muted)',
-                      }}
-                      title="Regenerate explanation"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Refresh</span>
-                    </button>
-                  )}
+                    <span>AI Explanation</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {aiExplanation &&
+                      !isExplaining &&
+                      renderCopyButton('explanation', 'Copy Explanation', () =>
+                        copyMarkdownRich(aiExplanation)
+                      )}
+                    {!isExplaining && (
+                      <button
+                        type="button"
+                        onClick={() => onAiExplain(comm, true)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium hover:opacity-80 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-muted)',
+                        }}
+                        title="Regenerate explanation"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Refresh</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              <div className="ai-prose text-base sm:text-lg">
-                <BidiMarkdown>{aiExplanation || 'Analyzing commentary...'}</BidiMarkdown>
-              </div>
+                <div className="ai-prose text-base sm:text-lg">
+                  <BidiMarkdown>{aiExplanation || 'Analyzing commentary...'}</BidiMarkdown>
+                </div>
 
-              {aiExplanation && !isExplaining && (
-                <CommentaryFollowUp
-                  commRef={comm.ref}
-                  history={followUpHistory}
-                  isStreaming={followUpStreaming}
-                  onAsk={(q) => onAskFollowUp(comm, q)}
-                />
-              )}
-            </section>
-          )}
+                {aiExplanation && !isExplaining && (
+                  <CommentaryFollowUp
+                    commRef={comm.ref}
+                    history={followUpHistory}
+                    isStreaming={followUpStreaming}
+                    onAsk={(q) => onAskFollowUp(comm, q)}
+                  />
+                )}
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </div>
