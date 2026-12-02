@@ -81,23 +81,43 @@ export function extractDivreiHamaschil(he: string | string[]): string {
   if (!he) return '';
   const textContent = Array.isArray(he) ? he.join(' ') : String(he);
 
+  // 1. Bold tags near the start (common in Sefaria for Rashash, Ritva, Ramban, Chatam Sofer, etc.)
   const boldMatch = textContent.match(/<(b|strong)>([\s\S]*?)<\/\1>/i);
-  if (boldMatch && boldMatch.index !== undefined && boldMatch.index < 50) {
+  if (boldMatch && boldMatch.index !== undefined && boldMatch.index < 60) {
     const dh = boldMatch[2].replace(/<[^>]*>/g, '').trim();
     if (dh.length > 0 && dh.length < 200) {
       return dh;
     }
   }
 
-  const cleanText = textContent.replace(/<[^>]*>/g, '').trim();
-  const match = cleanText.match(/\.|–|:|וכו/);
+  const cleanText = textContent.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
-  if (match && match.index !== undefined && match.index > 0) {
-    if (match.index > 150) return '';
-    const isVekul = cleanText.substring(match.index, match.index + 3) === 'וכו';
-    const dh = cleanText.substring(0, match.index + (isVekul ? 3 : 0)).trim();
-    if (dh.length > cleanText.length * 0.7) return '';
-    return dh;
+  // 2. Explicit dash separator (ASCII hyphen " - ", en-dash "–", em-dash "—") — standard in Rashi & Tosafot
+  const dashMatch = cleanText.match(/\s+[-–—]\s+|–|—/);
+  if (dashMatch && dashMatch.index !== undefined && dashMatch.index > 0 && dashMatch.index <= 160) {
+    const dh = cleanText.substring(0, dashMatch.index).trim();
+    if (dh.length > 0 && dh.length <= cleanText.length * 0.85) {
+      return dh;
+    }
+  }
+
+  // 3. Explicit "ד"ה" or "ד״ה" marker anywhere in the text (e.g., Piskei Tosafot)
+  const explicitDhMatch = cleanText.match(/(?:ד["״]ה\s+[^.:–—]{2,100})/);
+  if (explicitDhMatch) {
+    return explicitDhMatch[0].trim();
+  }
+
+  // 4. Period, colon, or "וכו'" / "כו'" separator near the start
+  const punctMatch = cleanText.match(/\.|:|וכו['׳]?|\sכו['׳]/);
+  if (punctMatch && punctMatch.index !== undefined && punctMatch.index > 0 && punctMatch.index <= 150) {
+    const token = punctMatch[0];
+    const includeToken = token.includes('כו');
+    const dh = cleanText
+      .substring(0, punctMatch.index + (includeToken ? token.length : 0))
+      .trim();
+    if (dh.length > 0 && dh.length <= cleanText.length * 0.75) {
+      return dh;
+    }
   }
 
   return '';

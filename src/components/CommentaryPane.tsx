@@ -384,7 +384,9 @@ export function CommentaryPane({
                       className="w-full text-right font-hebrew font-medium text-base leading-snug block cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
-                      <span className="text-xs ml-1.5 opacity-60">ד״ה</span>
+                      {!/ד["״]ה/.test(dh) && (
+                        <span className="text-xs ml-1.5 opacity-60">ד״ה</span>
+                      )}
                       <span style={{ color: 'var(--text-primary)' }}>{dh}</span>
                     </button>
                   )}
