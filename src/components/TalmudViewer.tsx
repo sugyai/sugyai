@@ -120,6 +120,8 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const [definingTerm, setDefiningTerm] = useState(false);
   const [chatBySegment, setChatBySegment] = useState<Record<string, ChatTurn[]>>({});
   const [chatStreamingSegment, setChatStreamingSegment] = useState<string | null>(null);
+  const [commChatByRef, setCommChatByRef] = useState<Record<string, ChatTurn[]>>({});
+  const [commChatStreamingRef, setCommChatStreamingRef] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const hydratedRef = useRef(false);
@@ -627,6 +629,56 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     [aiExplanations, data, selectedIndex]
   );
 
+  const handleAskCommentaryQuestion = useCallback(
+    async (comm: SefariaCommentary, question: string) => {
+      const priorHistory = commChatByRef[comm.ref] || [];
+      const withUser: ChatTurn[] = [
+        ...priorHistory,
+        { role: 'user', content: question },
+        { role: 'assistant', content: '' },
+      ];
+      setCommChatByRef((prev) => ({ ...prev, [comm.ref]: withUser }));
+      setCommChatStreamingRef(comm.ref);
+
+      try {
+        await streamAiAction(
+          {
+            action: 'ask',
+            question,
+            history: priorHistory,
+            text: stripHtml(comm.he),
+            context: `${getCommentaryTitle(comm)} (${comm.ref}) on ${data?.ref || currentRef}:${selectedIndex + 1}`,
+            surroundingContext: {
+              prevSegments: data?.he?.[selectedIndex]
+                ? [stripHtml(data.he[selectedIndex])]
+                : undefined,
+              englishTranslation: data?.text?.[selectedIndex]
+                ? stripHtml(data.text[selectedIndex])
+                : undefined,
+              commentariesSummary: aiExplanations[comm.ref]
+                ? `Prior explanation of this commentary:\n${aiExplanations[comm.ref].slice(0, 1800)}`
+                : undefined,
+            },
+          },
+          (accumulated) => {
+            setCommChatByRef((prev) => {
+              const current = prev[comm.ref] || [];
+              const updated = [...current];
+              updated[updated.length - 1] = { role: 'assistant', content: accumulated };
+              return { ...prev, [comm.ref]: updated };
+            });
+          }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Follow-up request failed';
+        setToast(msg);
+      } finally {
+        setCommChatStreamingRef(null);
+      }
+    },
+    [commChatByRef, data, currentRef, selectedIndex, aiExplanations]
+  );
+
   const handleLoadDafYomi = useCallback(async () => {
     setLoadingDafYomi(true);
     const ref = await fetchDafYomiRef();
@@ -694,6 +746,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     setFlowchartsBySegment({});
     setTermLookups({});
     setChatBySegment({});
+    setCommChatByRef({});
     setError(null);
     setSelectedIndex(0);
     setCurrentRef(initialRef);
@@ -1199,6 +1252,8 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           translatingRefs={translatingRefs}
           aiExplanations={aiExplanations}
           explainingRefs={explainingRefs}
+          commChatByRef={commChatByRef}
+          commChatStreamingRef={commChatStreamingRef}
           className={`${activeTab === 'commentary' ? 'flex flex-1' : 'hidden lg:flex'} ${panelBasis(
             'commentary'
           )}`}
@@ -1212,6 +1267,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           }}
           onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
           onAiExplain={(comm, force) => void handleAiExplainCommentary(comm, force)}
+          onAskCommentary={(comm, q) => void handleAskCommentaryQuestion(comm, q)}
           onPopout={(comm) => setPopoutCommentary(comm)}
         />
       </div>
@@ -1256,9 +1312,12 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           isTranslating={Boolean(translatingRefs[popoutCommentary.ref])}
           aiExplanation={aiExplanations[popoutCommentary.ref]}
           isExplaining={Boolean(explainingRefs[popoutCommentary.ref])}
+          followUpHistory={commChatByRef[popoutCommentary.ref] || []}
+          followUpStreaming={commChatStreamingRef === popoutCommentary.ref}
           onClose={() => setPopoutCommentary(null)}
           onAiTranslate={(comm) => void handleAiTranslateCommentary(comm)}
           onAiExplain={(comm, force) => void handleAiExplainCommentary(comm, force)}
+          onAskFollowUp={(comm, q) => void handleAskCommentaryQuestion(comm, q)}
         />
       )}
     </div>

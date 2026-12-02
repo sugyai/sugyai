@@ -29,8 +29,9 @@ import {
   copyMarkdownRich,
   copySefariaEnglishRich,
 } from '@/lib/clipboard';
-import { FocusedPanel, TextZoom } from './types';
+import { ChatTurn, FocusedPanel, TextZoom } from './types';
 import { BidiMarkdown } from './BidiMarkdown';
+import { CommentaryFollowUp } from './CommentaryFollowUp';
 
 type FilterKind = 'all' | 'rashi' | 'tosafot' | 'rishonim' | 'acharonim' | 'english';
 
@@ -42,11 +43,14 @@ interface CommentaryPaneProps {
   translatingRefs: Record<string, boolean>;
   aiExplanations: Record<string, string>;
   explainingRefs: Record<string, boolean>;
+  commChatByRef: Record<string, ChatTurn[]>;
+  commChatStreamingRef: string | null;
   className?: string;
   onToggleFocus: () => void;
   onFocusClick: () => void;
   onAiTranslate: (comm: SefariaCommentary) => void;
   onAiExplain: (comm: SefariaCommentary, force?: boolean) => void;
+  onAskCommentary: (comm: SefariaCommentary, question: string) => void;
   onPopout: (comm: SefariaCommentary) => void;
 }
 
@@ -67,11 +71,14 @@ export function CommentaryPane({
   translatingRefs,
   aiExplanations,
   explainingRefs,
+  commChatByRef,
+  commChatStreamingRef,
   className = '',
   onToggleFocus,
   onFocusClick,
   onAiTranslate,
   onAiExplain,
+  onAskCommentary,
   onPopout,
 }: CommentaryPaneProps) {
   const [filter, setFilter] = useState<FilterKind>('all');
@@ -594,6 +601,14 @@ export function CommentaryPane({
                         <BidiMarkdown>
                           {aiExplanations[comm.ref] || 'Analyzing commentary...'}
                         </BidiMarkdown>
+                        {hasExplanation && !isExplaining && (
+                          <CommentaryFollowUp
+                            commRef={comm.ref}
+                            history={commChatByRef[comm.ref] || []}
+                            isStreaming={commChatStreamingRef === comm.ref}
+                            onAsk={(q) => onAskCommentary(comm, q)}
+                          />
+                        )}
                       </div>
                     )}
                   </div>

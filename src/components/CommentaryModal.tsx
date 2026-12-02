@@ -26,6 +26,8 @@ import {
   markdownToPlainText,
 } from '@/lib/clipboard';
 import { BidiMarkdown } from './BidiMarkdown';
+import { CommentaryFollowUp } from './CommentaryFollowUp';
+import { ChatTurn } from './types';
 
 interface CommentaryModalProps {
   comm: SefariaCommentary | null;
@@ -33,9 +35,12 @@ interface CommentaryModalProps {
   isTranslating: boolean;
   aiExplanation?: string;
   isExplaining: boolean;
+  followUpHistory: ChatTurn[];
+  followUpStreaming: boolean;
   onClose: () => void;
   onAiTranslate: (comm: SefariaCommentary) => void;
   onAiExplain: (comm: SefariaCommentary, force?: boolean) => void;
+  onAskFollowUp: (comm: SefariaCommentary, question: string) => void;
 }
 
 type CopyTarget = 'he' | 'translation' | 'explanation' | 'all';
@@ -46,9 +51,12 @@ export function CommentaryModal({
   isTranslating,
   aiExplanation,
   isExplaining,
+  followUpHistory,
+  followUpStreaming,
   onClose,
   onAiTranslate,
   onAiExplain,
+  onAskFollowUp,
 }: CommentaryModalProps) {
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget | null>(null);
 
@@ -334,6 +342,15 @@ export function CommentaryModal({
               <div className="ai-prose text-base sm:text-lg">
                 <BidiMarkdown>{aiExplanation || 'Analyzing commentary...'}</BidiMarkdown>
               </div>
+
+              {aiExplanation && !isExplaining && (
+                <CommentaryFollowUp
+                  commRef={comm.ref}
+                  history={followUpHistory}
+                  isStreaming={followUpStreaming}
+                  onAsk={(q) => onAskFollowUp(comm, q)}
+                />
+              )}
             </section>
           )}
         </div>
