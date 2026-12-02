@@ -28,9 +28,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SugyAI — Talmudic Study Assistant",
+  metadataBase: new URL("https://maishiv.net"),
+  title: "Maishiv — Talmudic Study Assistant",
   description:
-    "Modern, Sugya-aware Talmud study interface with Sefaria texts, commentaries, and streaming AI insights.",
+    "Modern, AI-powered Talmud study interface with Sefaria texts, commentaries, interactive Tzuras HaDaf, and streaming insights.",
+  openGraph: {
+    title: "Maishiv — Talmudic Study Assistant",
+    description:
+      "Study the Daf deeper with interactive Tzuras HaDaf, visual Sugya flowcharts, commentary comparisons, and streaming AI insights.",
+    url: "https://maishiv.net",
+    siteName: "Maishiv",
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {

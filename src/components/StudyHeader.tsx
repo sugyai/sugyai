@@ -86,7 +86,7 @@ export function StudyHeader({
           title="Return to Berakhot 2a"
         >
           <span className="font-black tracking-tight text-base lg:text-lg" style={{ color: 'var(--text-primary)' }}>
-            Sugy<span style={{ color: 'var(--accent)' }}>AI</span>
+            M<span style={{ color: 'var(--accent)' }}>ai</span>shiv
           </span>
         </button>
 
