@@ -151,6 +151,8 @@ export function CommentaryModal({
             </div>
             <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--text-muted)' }}>
               {comm.ref}
+              {comm.heVersionTitle ? ` · ${comm.heVersionTitle}` : ''}
+              {comm.heLicense && comm.heLicense !== 'unknown' ? ` (${comm.heLicense})` : ''}
             </p>
           </div>
 

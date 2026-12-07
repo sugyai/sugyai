@@ -8,6 +8,12 @@ export interface SefariaTextResponse {
   heRef?: string;
   he: string[];
   text: string[]; // English translation
+  versionTitle?: string;
+  heVersionTitle?: string;
+  license?: string;
+  heLicense?: string;
+  versionSource?: string;
+  heVersionSource?: string;
   commentary?: SefariaCommentary[];
 }
 
@@ -24,6 +30,26 @@ export interface SefariaCommentary {
   anchor?: string;
   anchorRef?: string;
   anchorRefExpanded?: string[];
+  versionTitle?: string;
+  heVersionTitle?: string;
+  license?: string;
+  heLicense?: string;
+}
+
+export function getLicenseUrl(license?: string): string | null {
+  if (!license) return null;
+  const norm = license.trim().toLowerCase();
+  if (norm === 'cc-by-nc') return 'https://creativecommons.org/licenses/by-nc/4.0/';
+  if (norm === 'cc-by') return 'https://creativecommons.org/licenses/by/4.0/';
+  if (norm === 'cc-by-sa') return 'https://creativecommons.org/licenses/by-sa/4.0/';
+  if (norm === 'cc-by-nc-sa') return 'https://creativecommons.org/licenses/by-nc-sa/4.0/';
+  if (norm === 'cc0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  if (norm === 'public domain') return 'https://creativecommons.org/publicdomain/mark/1.0/';
+  return null;
+}
+
+export function getSefariaPageUrl(ref: string): string {
+  return `https://www.sefaria.org/${encodeURIComponent(ref.trim().replace(/\s+/g, '.'))}`;
 }
 
 export type CommentaryCategory = 'rashi' | 'tosafot' | 'rishonim' | 'acharonim' | 'other';

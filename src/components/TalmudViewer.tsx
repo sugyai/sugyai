@@ -51,6 +51,7 @@ import { AiAssistantPanel } from './AiAssistantPanel';
 import { CommentaryPane } from './CommentaryPane';
 import { CommentaryModal } from './CommentaryModal';
 import { VilnaModal } from './VilnaModal';
+import { SourcesModal } from './SourcesModal';
 
 interface TalmudViewerProps {
   initialRef?: string;
@@ -97,6 +98,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const [focusedPanel, setFocusedPanel] = useState<FocusedPanel>('none');
   const [showPicker, setShowPicker] = useState(false);
   const [showVilnaModal, setShowVilnaModal] = useState(false);
+  const [showSourcesModal, setShowSourcesModal] = useState(false);
   const [popoutCommentary, setPopoutCommentary] = useState<SefariaCommentary | null>(null);
   const [loadingDafYomi, setLoadingDafYomi] = useState(false);
 
@@ -769,6 +771,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       if (e.key === 'Escape') {
         setShowPicker(false);
         setShowVilnaModal(false);
+        setShowSourcesModal(false);
         setPopoutCommentary(null);
         return;
       }
@@ -779,7 +782,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable);
-      if (inInput || showPicker || showVilnaModal || popoutCommentary) return;
+      if (inInput || showPicker || showVilnaModal || showSourcesModal || popoutCommentary) return;
 
       if (e.key === 'ArrowDown' || e.key.toLowerCase() === 'j') {
         e.preventDefault();
@@ -804,7 +807,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [data, prevRef, nextRef, showPicker, showVilnaModal, popoutCommentary, navigateTo, handleRunStudyMode]);
+  }, [data, prevRef, nextRef, showPicker, showVilnaModal, showSourcesModal, popoutCommentary, navigateTo, handleRunStudyMode]);
 
   const cycleTheme = () => {
     setTheme((prev) =>
@@ -1272,6 +1275,45 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
         />
       </div>
 
+      {/* Slim Attribution Footer Bar (Sefaria + Active Text License) */}
+      <footer
+        className="flex-shrink-0 border-t px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px]"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-muted)',
+        }}
+      >
+        <div className="flex items-center gap-1.5 min-w-0 truncate">
+          <span>
+            Powered by{' '}
+            <a
+              href="https://www.sefaria.org"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:opacity-80"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Sefaria
+            </a>
+          </span>
+          {data?.versionTitle && (
+            <span className="hidden md:inline truncate">
+              · {data.versionTitle}
+              {data.license ? ` (${data.license})` : ''}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowSourcesModal(true)}
+          className="font-medium underline hover:opacity-80 flex-shrink-0 cursor-pointer"
+          style={{ color: 'var(--accent)' }}
+        >
+          Sources &amp; Licenses
+        </button>
+      </footer>
+
       {showPicker && (
         <ReferenceModal
           isOpen={showPicker}
@@ -1302,6 +1344,15 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
           hbUrl={hbPdfUrl}
           onClose={() => setShowVilnaModal(false)}
           onSelectSegment={(idx) => setSelectedIndex(idx)}
+        />
+      )}
+
+      {showSourcesModal && (
+        <SourcesModal
+          isOpen={showSourcesModal}
+          data={data}
+          currentRef={data?.ref || currentRef}
+          onClose={() => setShowSourcesModal(false)}
         />
       )}
 
