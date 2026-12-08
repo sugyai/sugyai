@@ -89,7 +89,7 @@ export function deTransliterate(input: string | string[]): string {
       (k) => k.toLowerCase() === cleanWord.toLowerCase()
     );
     if (key) {
-      return `<bdi dir="rtl" class="hebrew-term">${TRANSLITERATION_MAP[key]}</bdi>${punctuation}`;
+      return `\u200E<bdi dir="rtl" class="hebrew-term">${TRANSLITERATION_MAP[key]}</bdi>\u200E${punctuation}`;
     }
     return match;
   });
