@@ -16,6 +16,7 @@ import {
   SederName,
   parseReferenceInput,
   findTractate,
+  toHebrewDaf,
 } from '@/lib/tractates';
 import { StudyBookmark } from './types';
 
@@ -85,6 +86,22 @@ export function ReferenceModal({
     () => findTractate(pickerTractate) || TRACTATES[0],
     [pickerTractate]
   );
+
+  const amudOptions = useMemo(() => {
+    const opts: Array<{ value: string; daf: number; side: 'a' | 'b'; label: string }> = [];
+    for (let d = 2; d <= activeTractateInfo.maxDaf; d++) {
+      for (const side of ['a', 'b'] as const) {
+        const he = toHebrewDaf(d, side);
+        opts.push({
+          value: `${d}${side}`,
+          daf: d,
+          side,
+          label: `${he}  (${d}${side})`,
+        });
+      }
+    }
+    return opts;
+  }, [activeTractateInfo.maxDaf]);
 
   if (!isOpen) return null;
 
@@ -293,6 +310,11 @@ export function ReferenceModal({
                       type="button"
                       onClick={() => {
                         setPickerTractate(t.en);
+                        const currentDafNum = parseInt(pickerDaf, 10);
+                        if (Number.isNaN(currentDafNum) || currentDafNum < 2 || currentDafNum > t.maxDaf) {
+                          setPickerDaf('2');
+                          setPickerSide('a');
+                        }
                         setValidationError(null);
                       }}
                       className="px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between gap-1"
@@ -320,7 +342,7 @@ export function ReferenceModal({
                 })}
               </div>
 
-              {/* Daf & Amud Selector */}
+              {/* Traditional Hebrew Daf & Amud Selector */}
               <div
                 className="p-3 rounded-xl border space-y-3"
                 style={{
@@ -328,66 +350,52 @@ export function ReferenceModal({
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs gap-2">
                   <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {activeTractateInfo.en} ({activeTractateInfo.he})
+                    {activeTractateInfo.en}{' '}
+                    <span className="font-hebrew font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      ({activeTractateInfo.he})
+                    </span>
                   </span>
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    Range: 2a – {activeTractateInfo.maxDaf}b
+                  <span className="font-hebrew text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <bdi dir="rtl">
+                      {toHebrewDaf(2, 'a')} – {toHebrewDaf(activeTractateInfo.maxDaf, 'b')}
+                    </bdi>
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] font-bold uppercase tracking-wider block mb-1" style={{ color: 'var(--text-muted)' }}>
-                      Daf Number
-                    </label>
-                    <input
-                      type="number"
-                      min={2}
-                      max={activeTractateInfo.maxDaf}
-                      value={pickerDaf}
-                      onChange={(e) => {
-                        setPickerDaf(e.target.value);
+                <div>
+                  <label
+                    htmlFor="daf-amud-select"
+                    className="text-[10px] font-bold uppercase tracking-wider block mb-1.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Daf &amp; Amud (דף ועמוד)
+                  </label>
+                  <select
+                    id="daf-amud-select"
+                    value={`${pickerDaf || '2'}${pickerSide}`}
+                    onChange={(e) => {
+                      const match = e.target.value.match(/^(\d+)([ab])$/);
+                      if (match) {
+                        setPickerDaf(match[1]);
+                        setPickerSide(match[2] as 'a' | 'b');
                         setValidationError(null);
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border text-sm font-semibold outline-none"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold uppercase tracking-wider block mb-1" style={{ color: 'var(--text-muted)' }}>
-                      Amud (Side)
-                    </label>
-                    <div
-                      className="flex p-1 rounded-lg border"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: 'var(--border-subtle)',
-                      }}
-                    >
-                      {(['a', 'b'] as const).map((side) => (
-                        <button
-                          key={side}
-                          type="button"
-                          onClick={() => setPickerSide(side)}
-                          className="flex-1 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor:
-                              pickerSide === side ? 'var(--accent-soft)' : 'transparent',
-                            color:
-                              pickerSide === side ? 'var(--accent)' : 'var(--text-secondary)',
-                          }}
-                        >
-                          {side === 'a' ? 'a (ע״א)' : 'b (ע״ב)'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                      }
+                    }}
+                    className="w-full px-3 py-2.5 rounded-lg border text-base font-hebrew font-semibold outline-none cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {amudOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {validationError && (
@@ -402,8 +410,12 @@ export function ReferenceModal({
                   className="w-full py-2.5 rounded-lg text-sm font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
-                  Open {activeTractateInfo.en} {pickerDaf || '2'}
-                  {pickerSide}
+                  Open {activeTractateInfo.en}{' '}
+                  <bdi dir="rtl" className="font-hebrew font-bold mx-0.5">
+                    {toHebrewDaf(parseInt(pickerDaf, 10) || 2, pickerSide)}
+                  </bdi>{' '}
+                  ({pickerDaf || '2'}
+                  {pickerSide})
                 </button>
               </div>
             </>

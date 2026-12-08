@@ -184,7 +184,7 @@ export function toHebrewDaf(daf: number, side: 'a' | 'b'): string {
   const formatted =
     letters.length > 1
       ? `${letters.slice(0, -1)}״${letters.slice(-1)}`
-      : `${letters}׳`;
+      : letters;
 
   return `${formatted}${side === 'a' ? '.' : ':'}`;
 }
