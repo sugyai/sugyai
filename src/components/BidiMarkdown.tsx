@@ -17,6 +17,22 @@ const HEBREW_RUN_REGEX = new RegExp(
 
 const LRM = '\u200E';
 
+function extractPlainText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractPlainText).join('');
+  if (React.isValidElement<{ children?: React.ReactNode }>(node) && node.props.children) {
+    return extractPlainText(node.props.children);
+  }
+  return '';
+}
+
+function isHebrewDominant(node: React.ReactNode): boolean {
+  const text = extractPlainText(node);
+  const hebrewCount = (text.match(/[\u0590-\u05FF]/g) || []).length;
+  const latinCount = (text.match(/[A-Za-z]/g) || []).length;
+  return hebrewCount > 0 && hebrewCount >= latinCount;
+}
+
 function isolateHebrewInString(text: string): React.ReactNode {
   if (!/[\u0590-\u05FF]/.test(text)) return text;
 
@@ -27,11 +43,13 @@ function isolateHebrewInString(text: string): React.ReactNode {
       const leading = part.match(/^\s+/)?.[0] || '';
       const trailing = part.match(/\s+$/)?.[0] || '';
       const core = part.trim();
+      const wordCount = core.split(/\s+/).length;
+      const noWrapClass = wordCount <= 3 ? ' whitespace-nowrap' : '';
       return (
         <React.Fragment key={idx}>
           {leading}
           {LRM}
-          <bdi dir="rtl" className="hebrew-term">
+          <bdi dir="rtl" className={`hebrew-term${noWrapClass}`}>
             {core}
           </bdi>
           {LRM}
@@ -59,21 +77,39 @@ function isolateChildren(children: React.ReactNode): React.ReactNode {
 }
 
 const bidiComponents: Components = {
-  p: ({ children, ...props }) => (
-    <p dir="ltr" {...props}>
-      {isolateChildren(children)}
-    </p>
-  ),
+  p: ({ children, ...props }) => {
+    if (isHebrewDominant(children)) {
+      return (
+        <p dir="rtl" className="font-hebrew text-right" {...props}>
+          {children}
+        </p>
+      );
+    }
+    return (
+      <p dir="ltr" {...props}>
+        {isolateChildren(children)}
+      </p>
+    );
+  },
   li: ({ children, ...props }) => (
     <li dir="ltr" {...props}>
       {isolateChildren(children)}
     </li>
   ),
-  blockquote: ({ children, ...props }) => (
-    <blockquote dir="ltr" {...props}>
-      {isolateChildren(children)}
-    </blockquote>
-  ),
+  blockquote: ({ children, ...props }) => {
+    if (isHebrewDominant(children)) {
+      return (
+        <blockquote dir="rtl" className="hebrew-blockquote" {...props}>
+          {children}
+        </blockquote>
+      );
+    }
+    return (
+      <blockquote dir="ltr" {...props}>
+        {isolateChildren(children)}
+      </blockquote>
+    );
+  },
   strong: ({ children, ...props }) => <strong {...props}>{isolateChildren(children)}</strong>,
   em: ({ children, ...props }) => <em {...props}>{isolateChildren(children)}</em>,
   h1: ({ children, ...props }) => (

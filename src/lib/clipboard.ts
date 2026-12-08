@@ -89,11 +89,22 @@ export function markdownToHtml(markdown: string): string {
     const quoteMatch = trimmed.match(/^>\s?(.*)$/);
     if (quoteMatch) {
       closeLists();
-      htmlParts.push(
-        `<blockquote style="margin:8px 0;padding-left:12px;border-left:3px solid #b45309;font-style:italic;">${formatInlineMarkdownToHtml(
-          quoteMatch[1]
-        )}</blockquote>`
-      );
+      const qText = quoteMatch[1];
+      const hebCount = (qText.match(/[\u0590-\u05FF]/g) || []).length;
+      const latCount = (qText.match(/[A-Za-z]/g) || []).length;
+      if (hebCount > 0 && hebCount >= latCount) {
+        htmlParts.push(
+          `<blockquote dir="rtl" style="direction:rtl;text-align:right;font-family:'Times New Roman',serif;font-size:16px;margin:8px 0;padding-right:12px;border-right:3px solid #b45309;">${formatInlineMarkdownToHtml(
+            qText
+          )}</blockquote>`
+        );
+      } else {
+        htmlParts.push(
+          `<blockquote style="margin:8px 0;padding-left:12px;border-left:3px solid #b45309;font-style:italic;">${formatInlineMarkdownToHtml(
+            qText
+          )}</blockquote>`
+        );
+      }
       continue;
     }
 

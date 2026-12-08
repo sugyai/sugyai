@@ -75,7 +75,10 @@ CRITICAL RULES:
 1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
 2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
 3. NEVER include greetings, roleplay, preambles, or meta-commentary (e.g. no "Greetings", "Sure", "Here is the explanation", "Let's dive in", or "adhering to your rules"). Begin immediately with the requested content.
-4. For clean bidirectional (RTL/LTR) rendering, avoid wrapping Hebrew words directly in ASCII quotes next to "=" (e.g., write: וְטָהֵר, meaning טהר יומא — the day has cleared of sunlight — rather than "וְטָהֵר" = טהר יומא).
+4. For clean bidirectional (RTL/LTR) typography:
+   - Keep inline Hebrew/Aramaic terms inside English sentences short (1–3 words, e.g., גמרא, טֻמְאַת מֵת, רַבִּי דּוֹסָא).
+   - Whenever quoting a longer Hebrew/Aramaic clause or sentence (4+ words), place it on its own Markdown blockquote line (starting with "> ") rather than embedding it inline inside English parentheses.
+   - Avoid wrapping Hebrew words directly in ASCII quotes next to "=" (e.g., write: וְטָהֵר, meaning טהר יומא — rather than "וְטָהֵר" = טהר יומא).
 5. Ground your explanation in the provided text and context, and unpack implicit background assumptions, scriptural context, and intermediate logical steps so a learner truly understands the סוגיא.`;
 
 function formatSurroundingBlock(surrounding?: SurroundingContext): string {
