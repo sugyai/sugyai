@@ -145,7 +145,7 @@ export function SourcesModal({ isOpen, data, currentRef, onClose }: SourcesModal
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4" style={{ color: 'var(--accent)' }} />
                 <span className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
-                  Powered by Sefaria
+                  Source Texts Provided by Sefaria
                 </span>
               </div>
               <a

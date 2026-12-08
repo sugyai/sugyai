@@ -1286,7 +1286,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
       >
         <div className="flex items-center gap-1.5 min-w-0 truncate">
           <span>
-            Powered by{' '}
+            Source texts provided by{' '}
             <a
               href="https://www.sefaria.org"
               target="_blank"
