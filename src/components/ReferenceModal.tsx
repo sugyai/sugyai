@@ -2,13 +2,17 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
+  ArrowRight,
   Bookmark,
+  BookOpen,
   Calendar,
+  ChevronDown,
   Clock,
+  Grid,
+  Loader2,
   Search,
   Trash2,
   X,
-  ArrowRight,
 } from 'lucide-react';
 import {
   TRACTATES,
@@ -18,6 +22,7 @@ import {
   findTractate,
   toHebrewDaf,
 } from '@/lib/tractates';
+import { TractatePerek, fetchTractatePerakim } from '@/lib/sefaria';
 import { StudyBookmark } from './types';
 
 interface ReferenceModalProps {
@@ -32,6 +37,60 @@ interface ReferenceModalProps {
   onLoadDafYomi: () => void;
 }
 
+const HEB_PEREK_NUM = [
+  '',
+  'פ״א',
+  'פ״ב',
+  'פ״ג',
+  'פ״ד',
+  'פ״ה',
+  'פ״ו',
+  'פ״ז',
+  'פ״ח',
+  'פ״ט',
+  'פ״י',
+  'פי״א',
+  'פי״ב',
+  'פי״ג',
+  'פי״ד',
+  'פט״ו',
+  'פט״ז',
+  'פי״ז',
+  'פי״ח',
+  'פי״ט',
+  'פ״כ',
+  'פכ״א',
+  'פכ״ב',
+  'פכ״ג',
+  'פכ״ד',
+];
+
+function formatPerekLabel(num: number): string {
+  return HEB_PEREK_NUM[num] || `פ׳ ${num}`;
+}
+
+function buildAmudimInRange(
+  startDaf: number,
+  startSide: 'a' | 'b',
+  endDaf: number,
+  endSide: 'a' | 'b'
+): Array<{ daf: number; side: 'a' | 'b'; key: string; he: string }> {
+  const list: Array<{ daf: number; side: 'a' | 'b'; key: string; he: string }> = [];
+  for (let d = startDaf; d <= endDaf; d++) {
+    for (const side of ['a', 'b'] as const) {
+      if (d === startDaf && startSide === 'b' && side === 'a') continue;
+      if (d === endDaf && endSide === 'a' && side === 'b') continue;
+      list.push({
+        daf: d,
+        side,
+        key: `${d}${side}`,
+        he: toHebrewDaf(d, side),
+      });
+    }
+  }
+  return list;
+}
+
 export function ReferenceModal({
   isOpen,
   currentRef,
@@ -43,22 +102,20 @@ export function ReferenceModal({
   onClearHistory,
   onLoadDafYomi,
 }: ReferenceModalProps) {
+  const currentParsed = useMemo(() => parseReferenceInput(currentRef), [currentRef]);
+
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'browse' | 'saved'>('browse');
   const [selectedSeder, setSelectedSeder] = useState<SederName | 'All'>('All');
-  const [pickerTractate, setPickerTractate] = useState(() => {
-    const parsed = parseReferenceInput(currentRef);
-    return parsed?.tractate.en || 'Berakhot';
-  });
-  const [pickerDaf, setPickerDaf] = useState(() => {
-    const parsed = parseReferenceInput(currentRef);
-    return String(parsed?.daf || 2);
-  });
-  const [pickerSide, setPickerSide] = useState<'a' | 'b'>(() => {
-    const parsed = parseReferenceInput(currentRef);
-    return parsed?.side || 'a';
-  });
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [pickerTractate, setPickerTractate] = useState(
+    () => currentParsed?.tractate.en || 'Berakhot'
+  );
+  const [viewMode, setViewMode] = useState<'perakim' | 'dafim'>('perakim');
+  const [perekFilter, setPerekFilter] = useState('');
+  const [expandedPerekNum, setExpandedPerekNum] = useState<number | null>(null);
+  const [perakimByTractate, setPerakimByTractate] = useState<Record<string, TractatePerek[]>>({});
+  const [loadingTractateId, setLoadingTractateId] = useState<string | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -66,6 +123,34 @@ export function ReferenceModal({
     const timer = setTimeout(() => inputRef.current?.focus(), 40);
     return () => clearTimeout(timer);
   }, [isOpen]);
+
+  const activeTractateInfo = useMemo(
+    () => findTractate(pickerTractate) || TRACTATES[0],
+    [pickerTractate]
+  );
+
+  // Fetch Perakim (Chapters) for the selected tractate from Sefaria's index API
+  useEffect(() => {
+    if (!isOpen) return;
+    const id = activeTractateInfo.id;
+    if (perakimByTractate[id]) return;
+
+    let cancelled = false;
+    async function loadPerakim() {
+      await Promise.resolve();
+      if (cancelled) return;
+      setLoadingTractateId(id);
+      const list = await fetchTractatePerakim(id);
+      if (cancelled) return;
+      setPerakimByTractate((prev) => ({ ...prev, [id]: list }));
+      setLoadingTractateId((curr) => (curr === id ? null : curr));
+    }
+
+    void loadPerakim();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeTractateInfo.id, perakimByTractate]);
 
   const parsedQuery = useMemo(() => parseReferenceInput(query), [query]);
 
@@ -82,50 +167,73 @@ export function ReferenceModal({
     });
   }, [query, selectedSeder]);
 
-  const activeTractateInfo = useMemo(
-    () => findTractate(pickerTractate) || TRACTATES[0],
-    [pickerTractate]
+  const perakim = useMemo(
+    () => perakimByTractate[activeTractateInfo.id] || [],
+    [perakimByTractate, activeTractateInfo.id]
+  );
+  const isLoadingPerakim =
+    loadingTractateId === activeTractateInfo.id && !perakimByTractate[activeTractateInfo.id];
+
+  const filteredPerakim = useMemo(() => {
+    const q = perekFilter.trim().toLowerCase();
+    if (!q) return perakim;
+    return perakim.filter((p) => {
+      const rangeStr = `${p.startDaf}${p.startSide} ${p.endDaf}${p.endSide} ${toHebrewDaf(
+        p.startDaf,
+        p.startSide
+      )} ${toHebrewDaf(p.endDaf, p.endSide)}`;
+      return (
+        p.enTitle.toLowerCase().includes(q) ||
+        p.heTitle.includes(perekFilter.trim()) ||
+        String(p.number) === q ||
+        rangeStr.toLowerCase().includes(q)
+      );
+    });
+  }, [perakim, perekFilter]);
+
+  const allAmudim = useMemo(
+    () => buildAmudimInRange(2, 'a', activeTractateInfo.maxDaf, 'b'),
+    [activeTractateInfo.maxDaf]
   );
 
-  const amudOptions = useMemo(() => {
-    const opts: Array<{ value: string; daf: number; side: 'a' | 'b'; label: string }> = [];
-    for (let d = 2; d <= activeTractateInfo.maxDaf; d++) {
-      for (const side of ['a', 'b'] as const) {
-        const he = toHebrewDaf(d, side);
-        opts.push({
-          value: `${d}${side}`,
-          daf: d,
-          side,
-          label: `${he}  (${d}${side})`,
-        });
-      }
-    }
-    return opts;
-  }, [activeTractateInfo.maxDaf]);
+  const filteredAllAmudim = useMemo(() => {
+    const q = perekFilter.trim().toLowerCase();
+    if (!q) return allAmudim;
+    return allAmudim.filter(
+      (a) => a.key.includes(q) || a.he.includes(perekFilter.trim()) || String(a.daf) === q
+    );
+  }, [allAmudim, perekFilter]);
 
   if (!isOpen) return null;
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setValidationError(null);
-
     if (parsedQuery) {
       onNavigate(parsedQuery.ref);
       onClose();
-      return;
     }
+  };
 
-    const dafNum = parseInt(pickerDaf, 10);
-    if (Number.isNaN(dafNum) || dafNum < 2 || dafNum > activeTractateInfo.maxDaf) {
-      setValidationError(
-        `${activeTractateInfo.en} runs from daf 2a to ${activeTractateInfo.maxDaf}b.`
-      );
-      return;
-    }
-
-    onNavigate(`${activeTractateInfo.en} ${dafNum}${pickerSide}`);
+  const openAmud = (daf: number, side: 'a' | 'b', segmentIndex = 0) => {
+    onNavigate(`${activeTractateInfo.en} ${daf}${side}`, segmentIndex);
     onClose();
   };
+
+  const isCurrentAmud = (daf: number, side: 'a' | 'b') =>
+    currentParsed?.tractate.id === activeTractateInfo.id &&
+    currentParsed.daf === daf &&
+    currentParsed.side === side;
+
+  const isCurrentPerek = (p: TractatePerek) => {
+    if (currentParsed?.tractate.id !== activeTractateInfo.id) return false;
+    const curVal = currentParsed.daf * 2 + (currentParsed.side === 'b' ? 1 : 0);
+    const startVal = p.startDaf * 2 + (p.startSide === 'b' ? 1 : 0);
+    const endVal = p.endDaf * 2 + (p.endSide === 'b' ? 1 : 0);
+    return curVal >= startVal && curVal <= endVal;
+  };
+
+  const effectiveViewMode =
+    !isLoadingPerakim && perakim.length === 0 ? 'dafim' : viewMode;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
@@ -135,7 +243,7 @@ export function ReferenceModal({
       />
 
       <div
-        className="relative z-10 w-full sm:max-w-xl max-h-[88vh] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
+        className="relative z-10 w-full sm:max-w-2xl max-h-[90vh] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -144,7 +252,7 @@ export function ReferenceModal({
         {/* Top Search Input */}
         <form
           onSubmit={handleQuickSubmit}
-          className="p-3 sm:p-4 border-b flex items-center gap-2.5"
+          className="p-3 sm:p-4 border-b flex items-center gap-2.5 flex-shrink-0"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <Search className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--accent)' }} />
@@ -152,11 +260,8 @@ export function ReferenceModal({
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setValidationError(null);
-            }}
-            placeholder='Type reference (e.g. "bm 21a", "Shabbat 31a", "ברכות")...'
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder='Jump directly (e.g. "bm 21a", "Shabbat 31a", "ברכות")...'
             className="flex-1 bg-transparent text-sm sm:text-base outline-none"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -191,21 +296,30 @@ export function ReferenceModal({
               onNavigate(parsedQuery.ref);
               onClose();
             }}
-            className="mx-3 mt-3 px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-left transition-colors cursor-pointer"
+            className="mx-3 mt-3 px-3.5 py-2.5 rounded-xl border flex items-center justify-between text-left transition-colors cursor-pointer flex-shrink-0"
             style={{
               backgroundColor: 'var(--accent-soft)',
               borderColor: 'var(--accent)',
             }}
           >
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider block" style={{ color: 'var(--accent)' }}>
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider block"
+                style={{ color: 'var(--accent)' }}
+              >
                 Direct Jump
               </span>
-              <span className="font-study-en font-semibold text-base" style={{ color: 'var(--text-primary)' }}>
+              <span
+                className="font-study-en font-semibold text-base"
+                style={{ color: 'var(--text-primary)' }}
+              >
                 {parsedQuery.ref}
               </span>
-              <span className="font-hebrew text-sm ml-2" style={{ color: 'var(--text-secondary)' }}>
-                ({parsedQuery.tractate.he})
+              <span
+                className="font-hebrew text-sm ml-2"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                ({parsedQuery.tractate.he} {toHebrewDaf(parsedQuery.daf, parsedQuery.side)})
               </span>
             </div>
             <ArrowRight className="w-4 h-4" style={{ color: 'var(--accent)' }} />
@@ -214,7 +328,7 @@ export function ReferenceModal({
 
         {/* Mode Tabs */}
         <div
-          className="px-3 sm:px-4 pt-3 flex items-center justify-between gap-2 border-b"
+          className="px-3 sm:px-4 pt-3 flex items-center justify-between gap-2 border-b flex-shrink-0"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div className="flex gap-4">
@@ -238,7 +352,7 @@ export function ReferenceModal({
                 color: tab === 'saved' ? 'var(--accent)' : 'var(--text-muted)',
               }}
             >
-              Saved & Recent ({bookmarks.length + history.length})
+              Saved &amp; Recent ({bookmarks.length + history.length})
             </button>
           </div>
 
@@ -264,7 +378,7 @@ export function ReferenceModal({
           {tab === 'browse' ? (
             <>
               {/* Seder Filter Chips */}
-              <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-1">
+              <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
                 <button
                   type="button"
                   onClick={() => setSelectedSeder('All')}
@@ -301,7 +415,7 @@ export function ReferenceModal({
               </div>
 
               {/* Tractate Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto study-scroll pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto study-scroll pr-1">
                 {filteredTractates.map((t) => {
                   const active = activeTractateInfo.en === t.en;
                   return (
@@ -310,14 +424,10 @@ export function ReferenceModal({
                       type="button"
                       onClick={() => {
                         setPickerTractate(t.en);
-                        const currentDafNum = parseInt(pickerDaf, 10);
-                        if (Number.isNaN(currentDafNum) || currentDafNum < 2 || currentDafNum > t.maxDaf) {
-                          setPickerDaf('2');
-                          setPickerSide('a');
-                        }
-                        setValidationError(null);
+                        setExpandedPerekNum(null);
+                        setPerekFilter('');
                       }}
-                      className="px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between gap-1"
+                      className="px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer flex items-center justify-between gap-1"
                       style={{
                         backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                         borderColor: active ? 'var(--accent)' : 'var(--border-subtle)',
@@ -330,11 +440,16 @@ export function ReferenceModal({
                         >
                           {t.en}
                         </div>
-                        <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                          2a–{t.maxDaf}b
+                        <div className="text-[10px] font-hebrew" style={{ color: 'var(--text-muted)' }}>
+                          <bdi dir="rtl">
+                            {toHebrewDaf(2, 'a')}–{toHebrewDaf(t.maxDaf, 'b')}
+                          </bdi>
                         </div>
                       </div>
-                      <span className="font-hebrew text-sm flex-shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                      <span
+                        className="font-hebrew text-sm flex-shrink-0"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         {t.he}
                       </span>
                     </button>
@@ -342,81 +457,342 @@ export function ReferenceModal({
                 })}
               </div>
 
-              {/* Traditional Hebrew Daf & Amud Selector */}
+              {/* Interactive Perek & Daf Navigator */}
               <div
-                className="p-3 rounded-xl border space-y-3"
+                className="rounded-xl border p-3 sm:p-3.5 space-y-3"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <div className="flex items-center justify-between text-xs gap-2">
-                  <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {activeTractateInfo.en}{' '}
-                    <span className="font-hebrew font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      ({activeTractateInfo.he})
+                {/* Navigator Header + View Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-2">
+                    <span
+                      className="font-study-en font-semibold text-sm sm:text-base"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {activeTractateInfo.en}
                     </span>
-                  </span>
-                  <span className="font-hebrew text-xs" style={{ color: 'var(--text-muted)' }}>
-                    <bdi dir="rtl">
-                      {toHebrewDaf(2, 'a')} – {toHebrewDaf(activeTractateInfo.maxDaf, 'b')}
-                    </bdi>
-                  </span>
+                    <span
+                      className="font-hebrew text-base font-medium"
+                      style={{ color: 'var(--accent)' }}
+                    >
+                      {activeTractateInfo.he}
+                    </span>
+                  </div>
+
+                  {perakim.length > 0 && (
+                    <div
+                      className="flex p-0.5 rounded-lg border text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('perakim')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor:
+                            effectiveViewMode === 'perakim'
+                              ? 'var(--accent-soft)'
+                              : 'transparent',
+                          color:
+                            effectiveViewMode === 'perakim'
+                              ? 'var(--accent)'
+                              : 'var(--text-muted)',
+                        }}
+                      >
+                        <BookOpen className="w-3 h-3" />
+                        <span>Perakim ({perakim.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('dafim')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor:
+                            effectiveViewMode === 'dafim'
+                              ? 'var(--accent-soft)'
+                              : 'transparent',
+                          color:
+                            effectiveViewMode === 'dafim'
+                              ? 'var(--accent)'
+                              : 'var(--text-muted)',
+                        }}
+                      >
+                        <Grid className="w-3 h-3" />
+                        <span>All Dafim</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="daf-amud-select"
-                    className="text-[10px] font-bold uppercase tracking-wider block mb-1.5"
+                {/* Filter Perek / Daf Input */}
+                <div
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    dir="auto"
+                    value={perekFilter}
+                    onChange={(e) => setPerekFilter(e.target.value)}
+                    placeholder={
+                      effectiveViewMode === 'perakim'
+                        ? 'Filter by perek name (e.g. אלו מציאות, Metziot) or daf...'
+                        : 'Filter by daf (e.g. 21, כ״א)...'
+                    }
+                    className="flex-1 bg-transparent text-xs outline-none"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  {perekFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setPerekFilter('')}
+                      className="p-0.5 hover:opacity-70 cursor-pointer"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Navigator Content */}
+                {isLoadingPerakim ? (
+                  <div
+                    className="py-8 flex items-center justify-center gap-2 text-xs"
                     style={{ color: 'var(--text-muted)' }}
                   >
-                    Daf &amp; Amud (דף ועמוד)
-                  </label>
-                  <select
-                    id="daf-amud-select"
-                    value={`${pickerDaf || '2'}${pickerSide}`}
-                    onChange={(e) => {
-                      const match = e.target.value.match(/^(\d+)([ab])$/);
-                      if (match) {
-                        setPickerDaf(match[1]);
-                        setPickerSide(match[2] as 'a' | 'b');
-                        setValidationError(null);
-                      }
-                    }}
-                    className="w-full px-3 py-2.5 rounded-lg border text-base font-hebrew font-semibold outline-none cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-strong)',
-                      color: 'var(--text-primary)',
-                    }}
+                    <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
+                    <span>Loading perakim for {activeTractateInfo.en}...</span>
+                  </div>
+                ) : effectiveViewMode === 'perakim' ? (
+                  <div className="space-y-1.5 max-h-72 overflow-y-auto study-scroll pr-1">
+                    {filteredPerakim.length === 0 ? (
+                      <p className="text-xs italic text-center py-6" style={{ color: 'var(--text-muted)' }}>
+                        No perakim match &ldquo;{perekFilter}&rdquo;.
+                      </p>
+                    ) : (
+                      filteredPerakim.map((perek) => {
+                        const isExpanded = expandedPerekNum === perek.number;
+                        const activeHere = isCurrentPerek(perek);
+                        const perekAmudim = isExpanded
+                          ? buildAmudimInRange(
+                              perek.startDaf,
+                              perek.startSide,
+                              perek.endDaf,
+                              perek.endSide
+                            )
+                          : [];
+
+                        return (
+                          <div
+                            key={perek.number}
+                            className="rounded-xl border overflow-hidden transition-colors"
+                            style={{
+                              backgroundColor: 'var(--bg-surface)',
+                              borderColor:
+                                isExpanded || activeHere
+                                  ? 'var(--accent)'
+                                  : 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2 px-3 py-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPerekNum(isExpanded ? null : perek.number)
+                                }
+                                className="flex-1 min-w-0 text-left flex items-center gap-2.5 cursor-pointer"
+                              >
+                                <span
+                                  className="font-hebrew text-xs font-bold px-2 py-0.5 rounded-md flex-shrink-0"
+                                  style={{
+                                    backgroundColor: activeHere
+                                      ? 'var(--accent)'
+                                      : 'var(--bg-muted)',
+                                    color: activeHere ? '#ffffff' : 'var(--text-secondary)',
+                                  }}
+                                >
+                                  {formatPerekLabel(perek.number)}
+                                </span>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-baseline gap-2 flex-wrap">
+                                    {perek.heTitle && (
+                                      <span
+                                        dir="rtl"
+                                        className="font-hebrew font-bold text-base leading-tight"
+                                        style={{ color: 'var(--text-primary)' }}
+                                      >
+                                        {perek.heTitle}
+                                      </span>
+                                    )}
+                                    <span
+                                      className="font-study-en text-xs truncate"
+                                      style={{ color: 'var(--text-secondary)' }}
+                                    >
+                                      {perek.enTitle}
+                                    </span>
+                                  </div>
+                                  <div
+                                    className="text-[11px] font-hebrew mt-0.5"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    <bdi dir="rtl">
+                                      {toHebrewDaf(perek.startDaf, perek.startSide)} –{' '}
+                                      {toHebrewDaf(perek.endDaf, perek.endSide)}
+                                    </bdi>
+                                    <span className="font-mono text-[10px] ml-1.5 opacity-75">
+                                      ({perek.startDaf}
+                                      {perek.startSide}–{perek.endDaf}
+                                      {perek.endSide})
+                                    </span>
+                                  </div>
+                                </div>
+                              </button>
+
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openAmud(
+                                      perek.startDaf,
+                                      perek.startSide,
+                                      perek.startSegmentIndex
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-md text-[11px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--accent-soft)',
+                                    color: 'var(--accent)',
+                                  }}
+                                  title={`Jump to start of ${perek.enTitle} (${perek.startRef})`}
+                                >
+                                  <bdi dir="rtl" className="font-hebrew font-bold">
+                                    {toHebrewDaf(perek.startDaf, perek.startSide)}
+                                  </bdi>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedPerekNum(isExpanded ? null : perek.number)
+                                  }
+                                  className="p-1 rounded hover:opacity-75 cursor-pointer"
+                                  style={{ color: 'var(--text-muted)' }}
+                                  aria-label={`Show dafim in ${perek.enTitle}`}
+                                >
+                                  <ChevronDown
+                                    className={`w-4 h-4 transition-transform duration-200 ${
+                                      isExpanded ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Expanded Daf & Amud Pill Matrix for this Perek */}
+                            {isExpanded && (
+                              <div
+                                dir="rtl"
+                                className="px-3 pb-3 pt-2 border-t grid grid-cols-5 sm:grid-cols-7 gap-1.5"
+                                style={{
+                                  backgroundColor: 'var(--bg-elevated)',
+                                  borderColor: 'var(--border-subtle)',
+                                }}
+                              >
+                                {perekAmudim.map((a) => {
+                                  const isStart =
+                                    a.daf === perek.startDaf && a.side === perek.startSide;
+                                  const isActive = isCurrentAmud(a.daf, a.side);
+                                  return (
+                                    <button
+                                      key={a.key}
+                                      type="button"
+                                      onClick={() =>
+                                        openAmud(
+                                          a.daf,
+                                          a.side,
+                                          isStart ? perek.startSegmentIndex : 0
+                                        )
+                                      }
+                                      className="py-1.5 px-1 rounded-lg border text-center transition-all cursor-pointer hover:opacity-90 flex flex-col items-center"
+                                      style={{
+                                        backgroundColor: isActive
+                                          ? 'var(--accent)'
+                                          : 'var(--bg-surface)',
+                                        borderColor: isActive
+                                          ? 'var(--accent)'
+                                          : 'var(--border-subtle)',
+                                        color: isActive ? '#ffffff' : 'var(--text-primary)',
+                                      }}
+                                      title={`${activeTractateInfo.en} ${a.key}`}
+                                    >
+                                      <span className="font-hebrew font-bold text-sm leading-tight">
+                                        {a.he}
+                                      </span>
+                                      <span
+                                        dir="ltr"
+                                        className="font-mono text-[9px] leading-tight opacity-65"
+                                      >
+                                        {a.key}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                ) : (
+                  /* All Dafim Matrix View */
+                  <div
+                    dir="rtl"
+                    className="grid grid-cols-5 sm:grid-cols-8 gap-1.5 max-h-72 overflow-y-auto study-scroll pl-1"
                   >
-                    {amudOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {validationError && (
-                  <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {validationError}
-                  </p>
+                    {filteredAllAmudim.map((a) => {
+                      const isActive = isCurrentAmud(a.daf, a.side);
+                      return (
+                        <button
+                          key={a.key}
+                          type="button"
+                          onClick={() => openAmud(a.daf, a.side, 0)}
+                          className="py-1.5 px-1 rounded-lg border text-center transition-all cursor-pointer hover:opacity-90 flex flex-col items-center"
+                          style={{
+                            backgroundColor: isActive
+                              ? 'var(--accent)'
+                              : 'var(--bg-surface)',
+                            borderColor: isActive
+                              ? 'var(--accent)'
+                              : 'var(--border-subtle)',
+                            color: isActive ? '#ffffff' : 'var(--text-primary)',
+                          }}
+                          title={`${activeTractateInfo.en} ${a.key}`}
+                        >
+                          <span className="font-hebrew font-bold text-sm leading-tight">
+                            {a.he}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className="font-mono text-[9px] leading-tight opacity-65"
+                          >
+                            {a.key}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-
-                <button
-                  type="button"
-                  onClick={handleQuickSubmit}
-                  className="w-full py-2.5 rounded-lg text-sm font-bold text-white transition-opacity hover:opacity-90 cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  Open {activeTractateInfo.en}{' '}
-                  <bdi dir="rtl" className="font-hebrew font-bold mx-0.5">
-                    {toHebrewDaf(parseInt(pickerDaf, 10) || 2, pickerSide)}
-                  </bdi>{' '}
-                  ({pickerDaf || '2'}
-                  {pickerSide})
-                </button>
               </div>
             </>
           ) : (

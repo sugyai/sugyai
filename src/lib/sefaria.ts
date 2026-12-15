@@ -52,6 +52,104 @@ export function getSefariaPageUrl(ref: string): string {
   return `https://www.sefaria.org/${encodeURIComponent(ref.trim().replace(/\s+/g, '.'))}`;
 }
 
+export interface TractatePerek {
+  number: number;
+  enTitle: string;
+  heTitle: string;
+  startDaf: number;
+  startSide: 'a' | 'b';
+  startSegmentIndex: number;
+  endDaf: number;
+  endSide: 'a' | 'b';
+  startRef: string;
+}
+
+interface SefariaChapterTitle {
+  lang?: string;
+  primary?: boolean;
+  text?: string;
+}
+
+interface SefariaChapterNode {
+  title?: string;
+  heTitle?: string;
+  titles?: SefariaChapterTitle[];
+  wholeRef?: string;
+}
+
+const perakimCache = new Map<string, TractatePerek[]>();
+
+function parseWholeRefBounds(
+  wholeRef: string
+): {
+  tractate: string;
+  startDaf: number;
+  startSide: 'a' | 'b';
+  startSeg: number;
+  endDaf: number;
+  endSide: 'a' | 'b';
+} | null {
+  // Matches e.g. "Bava Metzia 21a:7-33b:6" or "Berakhot 2a-13a"
+  const match = wholeRef.match(
+    /^(.*?)\s+(\d+)([ab])(?::(\d+))?(?:-(\d+)([ab])(?::\d+)?)?$/i
+  );
+  if (!match) return null;
+  const tractate = match[1].trim();
+  const startDaf = parseInt(match[2], 10);
+  const startSide = match[3].toLowerCase() as 'a' | 'b';
+  const startSeg = match[4] ? Math.max(0, parseInt(match[4], 10) - 1) : 0;
+  const endDaf = match[5] ? parseInt(match[5], 10) : startDaf;
+  const endSide = (match[6]?.toLowerCase() || startSide) as 'a' | 'b';
+  return { tractate, startDaf, startSide, startSeg, endDaf, endSide };
+}
+
+export async function fetchTractatePerakim(tractateId: string): Promise<TractatePerek[]> {
+  const cached = perakimCache.get(tractateId);
+  if (cached) return cached;
+
+  try {
+    const response = await axios.get<{
+      alt_structs?: { Chapters?: { nodes?: SefariaChapterNode[] } };
+    }>(`https://www.sefaria.org/api/v2/raw/index/${encodeURIComponent(tractateId)}`);
+
+    const nodes = response.data?.alt_structs?.Chapters?.nodes || [];
+    const parsed: TractatePerek[] = [];
+
+    nodes.forEach((node, idx) => {
+      if (!node.wholeRef) return;
+      const bounds = parseWholeRefBounds(node.wholeRef);
+      if (!bounds) return;
+
+      const rawEn =
+        node.titles?.find((t) => t.lang === 'en' && t.primary)?.text ||
+        node.title ||
+        `Chapter ${idx + 1}`;
+      const cleanEn = rawEn.replace(/^Chapter\s+\d+\s*[;:\-–]\s*/i, '').trim() || rawEn;
+      const heTitle =
+        node.titles?.find((t) => t.lang === 'he' && t.primary)?.text ||
+        node.heTitle ||
+        '';
+
+      parsed.push({
+        number: idx + 1,
+        enTitle: cleanEn,
+        heTitle: heTitle.trim(),
+        startDaf: bounds.startDaf,
+        startSide: bounds.startSide,
+        startSegmentIndex: bounds.startSeg,
+        endDaf: bounds.endDaf,
+        endSide: bounds.endSide,
+        startRef: `${bounds.tractate} ${bounds.startDaf}${bounds.startSide}`,
+      });
+    });
+
+    perakimCache.set(tractateId, parsed);
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
 export type CommentaryCategory = 'rashi' | 'tosafot' | 'rishonim' | 'acharonim' | 'other';
 
 const TRANSLITERATION_MAP: Record<string, string> = {
