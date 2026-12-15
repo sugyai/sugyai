@@ -293,13 +293,18 @@ export async function getTalmudText(ref: string): Promise<SefariaTextResponse> {
   if (existing) return existing;
 
   const request = axios
-    .get<SefariaTextResponse>(
+    .get<SefariaTextResponse & { error?: string }>(
       `https://www.sefaria.org/api/texts/${encodeURIComponent(key)}?commentary=1&context=1`
     )
     .then((response) => {
-      pageCache.set(key, response.data);
+      const payload = response.data;
+      if (!payload || payload.error || !payload.ref || !Array.isArray(payload.he)) {
+        inflightRequests.delete(key);
+        throw new Error(payload?.error || `No Talmud text found for "${key}".`);
+      }
+      pageCache.set(key, payload);
       inflightRequests.delete(key);
-      return response.data;
+      return payload;
     })
     .catch((err) => {
       inflightRequests.delete(key);

@@ -191,8 +191,14 @@ export function ReferenceModal({
   }, [perakim, perekFilter]);
 
   const allAmudim = useMemo(
-    () => buildAmudimInRange(2, 'a', activeTractateInfo.maxDaf, 'b'),
-    [activeTractateInfo.maxDaf]
+    () =>
+      buildAmudimInRange(
+        activeTractateInfo.minDaf ?? 2,
+        activeTractateInfo.minSide ?? 'a',
+        activeTractateInfo.maxDaf,
+        'b'
+      ),
+    [activeTractateInfo.minDaf, activeTractateInfo.minSide, activeTractateInfo.maxDaf]
   );
 
   const filteredAllAmudim = useMemo(() => {
@@ -444,7 +450,7 @@ export function ReferenceModal({
                         </div>
                         <div className="text-[10px] font-hebrew" style={{ color: 'var(--text-muted)' }}>
                           <bdi dir="rtl">
-                            {toHebrewDaf(2, 'a')}–{toHebrewDaf(t.maxDaf, 'b')}
+                            {toHebrewDaf(t.minDaf ?? 2, t.minSide ?? 'a')}–{toHebrewDaf(t.maxDaf, 'b')}
                           </bdi>
                         </div>
                       </div>

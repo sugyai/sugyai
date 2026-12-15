@@ -324,7 +324,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
   const prevRef = useMemo(() => getAdjacentRef(currentRef, 'prev'), [currentRef]);
   const nextRef = useMemo(() => getAdjacentRef(currentRef, 'next'), [currentRef]);
   const hbPdfUrl = useMemo(
-    () => (data ? getHebrewBooksUrl(data.ref) : getHebrewBooksUrl(currentRef)),
+    () => (data?.ref ? getHebrewBooksUrl(data.ref) : getHebrewBooksUrl(currentRef)),
     [data, currentRef]
   );
 
@@ -364,7 +364,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     });
   }, [selectedIndex, getCommentariesForSegment]);
 
-  const segmentKey = data ? `${normalizeRef(data.ref)}:${selectedIndex}` : `${currentRef}:${selectedIndex}`;
+  const segmentKey = data?.ref ? `${normalizeRef(data.ref)}:${selectedIndex}` : `${currentRef}:${selectedIndex}`;
 
   const buildSurroundingContext = useCallback(
     (includeAllCommentaries = false): SurroundingContextPayload => {
@@ -693,7 +693,7 @@ export default function TalmudViewer({ initialRef = 'Berakhot 2a' }: TalmudViewe
     }
   }, [navigateTo]);
 
-  const normalizedCurrent = data ? normalizeRef(data.ref) : normalizeRef(currentRef);
+  const normalizedCurrent = data?.ref ? normalizeRef(data.ref) : normalizeRef(currentRef);
   const isBookmarked = bookmarks.some(
     (b) => b.ref === normalizedCurrent && b.segmentIndex === selectedIndex
   );
