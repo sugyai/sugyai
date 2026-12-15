@@ -114,7 +114,6 @@ export function ReferenceModal({
   const [perekFilter, setPerekFilter] = useState('');
   const [expandedPerekNum, setExpandedPerekNum] = useState<number | null>(null);
   const [perakimByTractate, setPerakimByTractate] = useState<Record<string, TractatePerek[]>>({});
-  const [loadingTractateId, setLoadingTractateId] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -133,17 +132,13 @@ export function ReferenceModal({
   useEffect(() => {
     if (!isOpen) return;
     const id = activeTractateInfo.id;
-    if (perakimByTractate[id]) return;
+    if (Object.prototype.hasOwnProperty.call(perakimByTractate, id)) return;
 
     let cancelled = false;
     async function loadPerakim() {
-      await Promise.resolve();
-      if (cancelled) return;
-      setLoadingTractateId(id);
       const list = await fetchTractatePerakim(id);
       if (cancelled) return;
       setPerakimByTractate((prev) => ({ ...prev, [id]: list }));
-      setLoadingTractateId((curr) => (curr === id ? null : curr));
     }
 
     void loadPerakim();
@@ -167,12 +162,15 @@ export function ReferenceModal({
     });
   }, [query, selectedSeder]);
 
+  const hasLoadedPerakim = Object.prototype.hasOwnProperty.call(
+    perakimByTractate,
+    activeTractateInfo.id
+  );
   const perakim = useMemo(
     () => perakimByTractate[activeTractateInfo.id] || [],
     [perakimByTractate, activeTractateInfo.id]
   );
-  const isLoadingPerakim =
-    loadingTractateId === activeTractateInfo.id && !perakimByTractate[activeTractateInfo.id];
+  const isLoadingPerakim = !hasLoadedPerakim;
 
   const filteredPerakim = useMemo(() => {
     const q = perekFilter.trim().toLowerCase();
@@ -374,7 +372,10 @@ export function ReferenceModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto study-scroll p-3 sm:p-4 space-y-4">
+        <div
+          className="flex-1 overflow-y-auto overscroll-contain study-scroll p-3 sm:p-4 space-y-4"
+          style={{ backgroundColor: 'var(--bg-surface)' }}
+        >
           {tab === 'browse' ? (
             <>
               {/* Seder Filter Chips */}
@@ -415,7 +416,7 @@ export function ReferenceModal({
               </div>
 
               {/* Tractate Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto study-scroll pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto overscroll-contain study-scroll pr-1">
                 {filteredTractates.map((t) => {
                   const active = activeTractateInfo.en === t.en;
                   return (
@@ -564,17 +565,23 @@ export function ReferenceModal({
                   )}
                 </div>
 
-                {/* Navigator Content */}
+                {/* Navigator Content (fixed height prevents layout jump/flash while loading or scrolling) */}
                 {isLoadingPerakim ? (
                   <div
-                    className="py-8 flex items-center justify-center gap-2 text-xs"
-                    style={{ color: 'var(--text-muted)' }}
+                    className="h-72 flex items-center justify-center gap-2 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-muted)',
+                    }}
                   >
                     <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
                     <span>Loading perakim for {activeTractateInfo.en}...</span>
                   </div>
                 ) : effectiveViewMode === 'perakim' ? (
-                  <div className="space-y-1.5 max-h-72 overflow-y-auto study-scroll pr-1">
+                  <div
+                    className="space-y-1.5 h-72 overflow-y-auto overscroll-contain study-scroll pr-1"
+                    style={{ backgroundColor: 'var(--bg-elevated)' }}
+                  >
                     {filteredPerakim.length === 0 ? (
                       <p className="text-xs italic text-center py-6" style={{ color: 'var(--text-muted)' }}>
                         No perakim match &ldquo;{perekFilter}&rdquo;.
@@ -758,7 +765,8 @@ export function ReferenceModal({
                   /* All Dafim Matrix View */
                   <div
                     dir="rtl"
-                    className="grid grid-cols-5 sm:grid-cols-8 gap-1.5 max-h-72 overflow-y-auto study-scroll pl-1"
+                    className="grid grid-cols-5 sm:grid-cols-8 gap-1.5 h-72 content-start overflow-y-auto overscroll-contain study-scroll pl-1"
+                    style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
                     {filteredAllAmudim.map((a) => {
                       const isActive = isCurrentAmud(a.daf, a.side);
