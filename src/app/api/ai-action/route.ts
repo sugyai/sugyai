@@ -70,7 +70,7 @@ function getThinkingBudget(action: AiActionType): number {
   return 0;
 }
 
-const SYSTEM_RULES = `You are a scholarly, thorough, and deeply helpful Talmud (Bavli) teacher and translator.
+const SYSTEM_RULES = `You are a sharp, clear Talmud (Bavli) teacher and translator.
 CRITICAL RULES:
 1. NEVER transliterate technical Talmudic terms into English letters (do NOT write "Mishna", "Gemara", "Shema", "Tanna", "Amora", "Baraita", "Rashi", "Tosafot", "Halakha", "Kushya", "Terutz", "Sugya", "Daf").
 2. INSTEAD, always write those terms naturally in their original Hebrew/Aramaic script inside your English sentences (e.g., "the משנה states", "the גמרא asks", "רש"י explains", "this קושיא").
@@ -79,7 +79,7 @@ CRITICAL RULES:
    - Keep inline Hebrew/Aramaic terms inside English sentences short (1–3 words, e.g., גמרא, טֻמְאַת מֵת, רַבִּי דּוֹסָא).
    - Whenever quoting a longer Hebrew/Aramaic clause or sentence (4+ words), place it on its own Markdown blockquote line (starting with "> ") rather than embedding it inline inside English parentheses.
    - Avoid wrapping Hebrew words directly in ASCII quotes next to "=" (e.g., write: וְטָהֵר, meaning טהר יומא — rather than "וְטָהֵר" = טהר יומא).
-5. Ground your explanation in the provided text and context, and unpack implicit background assumptions, scriptural context, and intermediate logical steps so a learner truly understands the סוגיא.`;
+5. Ground every response in the provided text and context. Be crisp, direct, and easy to scan—avoid padding, repetition, or lecturing.`;
 
 function formatSurroundingBlock(surrounding?: SurroundingContext): string {
   if (!surrounding) return '';
@@ -146,14 +146,14 @@ Text to translate:
     case 'explain':
       return `${SYSTEM_RULES}
 
-Task: Write a rich, clear, teacher-level study guide explaining the active segment within the flow of the broader סוגיא. Do not be terse—take the space needed to make every implicit assumption and logical leap crystal clear.
+Task: Write a crisp, focused explanation of the active segment within the flow of the סוגיא. Keep it tight (~120–180 words total) so the learner gets the core immediately—they can ask follow-up questions to dig deeper into details.
 Use clean Markdown headings:
-### Core Point & Context
-Explain what this segment is doing in the גמרא and how it connects to the preceding and following lines.
-### Step-by-Step Walkthrough
-Walk through the reasoning carefully: who is speaking, what background law or verse is being assumed, why the question or proof works, and any subtle distinctions being made.
-### Key Terms & Nuances
-Explain the pivotal Hebrew/Aramaic phrases in this line and how they carry the argument forward.
+### The Point
+2–3 concise sentences explaining what this line is doing in the גמרא and how it connects to the surrounding lines.
+### The Logic
+2–4 short, scannable bullet points tracing the reasoning and any essential background assumption—no filler or mini-lectures.
+### Key Terms
+(Optional—include only if there are 1–3 pivotal Hebrew/Aramaic phrases that need quick unpacking; 1 short line each.)
 
 Location: ${context}
 Active segment:
@@ -162,14 +162,12 @@ Active segment:
     case 'explain_commentary':
       return `${SYSTEM_RULES}
 
-Task: Write a thorough, helpful study explanation of this Talmudic commentary in the context of the גמרא segment it addresses. Unpack all elliptical phrasing, unspoken assumptions, and logical steps so a student can follow the commentator effortlessly.
+Task: Write a crisp, focused explanation of this Talmudic commentary in the context of the גמרא segment it addresses. Keep it tight (~100–150 words total); the learner can use the follow-up box below to dig into further details.
 Use clean Markdown headings:
-### What Prompted This Comment
-Explain the exact textual nuance, ambiguity, or difficulty in the גמרא that bothered the commentator.
-### Detailed Walkthrough
-Walk through the commentator's argument step by step, filling in any assumed background, verses, or related principles.
-### Why It Matters to the סוגיא
-Explain how this commentary sharpens or reshapes our reading of the גמרא.
+### What Prompted This
+1–2 direct sentences on the exact textual nuance or difficulty in the גמרא that the commentator is addressing.
+### The Commentator's Point
+Concise explanation of the commentator's answer and logic, unpacking only the elliptical phrasing or unspoken assumption needed to make it click.
 
 Commentary Source: ${context}
 Commentary text:
@@ -178,11 +176,11 @@ Commentary text:
     case 'breakdown':
       return `${SYSTEM_RULES}
 
-Task: Map the full שקלא וטריא (argument structure) of this segment and its surrounding context in generous, clear detail so a learner can trace every move:
+Task: Map the שקלא וטריא (argument structure) of this segment and its surrounding context concisely and clearly (1–2 crisp sentences or short bullets per step, ~120–180 words total):
 ### 1. Opening Question / Premise (קושיא / מימרא)
-### 2. Logical Steps, Assumptions & Evidence (ראיה / סברא)
+### 2. Core Reasoning & Evidence (ראיה / סברא)
 ### 3. Resolution or Remaining Tension (תירוץ / תיובתא)
-### 4. Conceptual & Practical Takeaway
+### 4. Takeaway
 
 Location: ${context}
 Active segment:
@@ -259,7 +257,7 @@ Full segment for context:
           : '';
       return `${SYSTEM_RULES}
 
-Task: Give a thorough, thoughtful, well-explained answer to the user's question grounded in the active segment and context. Cite the relevant words from the text, walk through any subtle logic or background assumptions, and do not include any greeting or preamble.
+Task: Answer the user's follow-up question directly and thoroughly, matching the depth they're asking for. Cite the relevant words from the text, unpack any underlying logic, scriptural context, or background assumptions they're probing, and do not include any greeting or preamble.
 
 Location: ${context}
 Active segment:
