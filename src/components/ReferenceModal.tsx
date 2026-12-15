@@ -128,9 +128,11 @@ export function ReferenceModal({
     [pickerTractate]
   );
 
+  const supportsPerakim = activeTractateInfo.hasPerakim !== false;
+
   // Fetch Perakim (Chapters) for the selected tractate from Sefaria's index API
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !supportsPerakim) return;
     const id = activeTractateInfo.id;
     if (Object.prototype.hasOwnProperty.call(perakimByTractate, id)) return;
 
@@ -145,7 +147,7 @@ export function ReferenceModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, activeTractateInfo.id, perakimByTractate]);
+  }, [isOpen, supportsPerakim, activeTractateInfo.id, perakimByTractate]);
 
   const parsedQuery = useMemo(() => parseReferenceInput(query), [query]);
 
@@ -162,15 +164,14 @@ export function ReferenceModal({
     });
   }, [query, selectedSeder]);
 
-  const hasLoadedPerakim = Object.prototype.hasOwnProperty.call(
-    perakimByTractate,
-    activeTractateInfo.id
-  );
+  const hasLoadedPerakim =
+    !supportsPerakim ||
+    Object.prototype.hasOwnProperty.call(perakimByTractate, activeTractateInfo.id);
   const perakim = useMemo(
-    () => perakimByTractate[activeTractateInfo.id] || [],
-    [perakimByTractate, activeTractateInfo.id]
+    () => (supportsPerakim ? perakimByTractate[activeTractateInfo.id] || [] : []),
+    [supportsPerakim, perakimByTractate, activeTractateInfo.id]
   );
-  const isLoadingPerakim = !hasLoadedPerakim;
+  const isLoadingPerakim = supportsPerakim && !hasLoadedPerakim;
 
   const filteredPerakim = useMemo(() => {
     const q = perekFilter.trim().toLowerCase();
@@ -241,7 +242,7 @@ export function ReferenceModal({
       />
 
       <div
-        className="relative z-10 w-full sm:max-w-2xl max-h-[90vh] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
+        className="relative z-10 isolate w-full sm:max-w-2xl max-h-[90vh] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -373,7 +374,7 @@ export function ReferenceModal({
 
         {/* Body */}
         <div
-          className="flex-1 overflow-y-auto overscroll-contain study-scroll p-3 sm:p-4 space-y-4"
+          className="flex-1 overflow-y-auto overscroll-contain [contain:paint] study-scroll p-3 sm:p-4 space-y-4"
           style={{ backgroundColor: 'var(--bg-surface)' }}
         >
           {tab === 'browse' ? (
@@ -467,7 +468,7 @@ export function ReferenceModal({
                 }}
               >
                 {/* Navigator Header + View Switcher */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-h-[30px]">
                   <div className="flex items-baseline gap-2">
                     <span
                       className="font-study-en font-semibold text-sm sm:text-base"
@@ -483,7 +484,7 @@ export function ReferenceModal({
                     </span>
                   </div>
 
-                  {perakim.length > 0 && (
+                  {perakim.length > 0 ? (
                     <div
                       className="flex p-0.5 rounded-lg border text-[11px] font-semibold"
                       style={{
@@ -528,6 +529,18 @@ export function ReferenceModal({
                         <span>All Dafim</span>
                       </button>
                     </div>
+                  ) : (
+                    <div
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <Grid className="w-3 h-3" />
+                      <span>All Dafim</span>
+                    </div>
                   )}
                 </div>
 
@@ -568,18 +581,30 @@ export function ReferenceModal({
                 {/* Navigator Content (fixed height prevents layout jump/flash while loading or scrolling) */}
                 {isLoadingPerakim ? (
                   <div
-                    className="h-72 flex items-center justify-center gap-2 text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      color: 'var(--text-muted)',
-                    }}
+                    className="h-72 space-y-1.5 overflow-hidden pr-1"
+                    style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
-                    <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
-                    <span>Loading perakim for {activeTractateInfo.en}...</span>
+                    <div
+                      className="flex items-center gap-2 px-3 py-1.5 text-xs"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent)' }} />
+                      <span>Loading perakim for {activeTractateInfo.en}...</span>
+                    </div>
+                    {[0, 1, 2, 3].map((row) => (
+                      <div
+                        key={row}
+                        className="h-12 rounded-xl border animate-pulse"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      />
+                    ))}
                   </div>
                 ) : effectiveViewMode === 'perakim' ? (
                   <div
-                    className="space-y-1.5 h-72 overflow-y-auto overscroll-contain study-scroll pr-1"
+                    className="space-y-1.5 h-72 overflow-y-auto overscroll-contain [contain:paint] study-scroll pr-1"
                     style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
                     {filteredPerakim.length === 0 ? (
@@ -730,7 +755,7 @@ export function ReferenceModal({
                                           isStart ? perek.startSegmentIndex : 0
                                         )
                                       }
-                                      className="py-1.5 px-1 rounded-lg border text-center transition-all cursor-pointer hover:opacity-90 flex flex-col items-center"
+                                      className="py-1.5 px-1 rounded-lg border text-center transition-colors cursor-pointer hover:opacity-90 flex flex-col items-center"
                                       style={{
                                         backgroundColor: isActive
                                           ? 'var(--accent)'
@@ -762,43 +787,47 @@ export function ReferenceModal({
                     )}
                   </div>
                 ) : (
-                  /* All Dafim Matrix View */
+                  /* All Dafim Matrix View (LTR scroll container prevents RTL scrollbar flip/flash) */
                   <div
-                    dir="rtl"
-                    className="grid grid-cols-5 sm:grid-cols-8 gap-1.5 h-72 content-start overflow-y-auto overscroll-contain study-scroll pl-1"
+                    className="h-72 overflow-y-auto overscroll-contain [contain:paint] study-scroll pr-1"
                     style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
-                    {filteredAllAmudim.map((a) => {
-                      const isActive = isCurrentAmud(a.daf, a.side);
-                      return (
-                        <button
-                          key={a.key}
-                          type="button"
-                          onClick={() => openAmud(a.daf, a.side, 0)}
-                          className="py-1.5 px-1 rounded-lg border text-center transition-all cursor-pointer hover:opacity-90 flex flex-col items-center"
-                          style={{
-                            backgroundColor: isActive
-                              ? 'var(--accent)'
-                              : 'var(--bg-surface)',
-                            borderColor: isActive
-                              ? 'var(--accent)'
-                              : 'var(--border-subtle)',
-                            color: isActive ? '#ffffff' : 'var(--text-primary)',
-                          }}
-                          title={`${activeTractateInfo.en} ${a.key}`}
-                        >
-                          <span className="font-hebrew font-bold text-sm leading-tight">
-                            {a.he}
-                          </span>
-                          <span
-                            dir="ltr"
-                            className="font-mono text-[9px] leading-tight opacity-65"
+                    <div
+                      dir="rtl"
+                      className="grid grid-cols-5 sm:grid-cols-8 gap-1.5 content-start"
+                    >
+                      {filteredAllAmudim.map((a) => {
+                        const isActive = isCurrentAmud(a.daf, a.side);
+                        return (
+                          <button
+                            key={a.key}
+                            type="button"
+                            onClick={() => openAmud(a.daf, a.side, 0)}
+                            className="py-1.5 px-1 rounded-lg border text-center transition-colors cursor-pointer hover:opacity-90 flex flex-col items-center"
+                            style={{
+                              backgroundColor: isActive
+                                ? 'var(--accent)'
+                                : 'var(--bg-surface)',
+                              borderColor: isActive
+                                ? 'var(--accent)'
+                                : 'var(--border-subtle)',
+                              color: isActive ? '#ffffff' : 'var(--text-primary)',
+                            }}
+                            title={`${activeTractateInfo.en} ${a.key}`}
                           >
-                            {a.key}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <span className="font-hebrew font-bold text-sm leading-tight">
+                              {a.he}
+                            </span>
+                            <span
+                              dir="ltr"
+                              className="font-mono text-[9px] leading-tight opacity-65"
+                            >
+                              {a.key}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

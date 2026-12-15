@@ -146,6 +146,7 @@ export async function fetchTractatePerakim(tractateId: string): Promise<Tractate
     perakimCache.set(tractateId, parsed);
     return parsed;
   } catch {
+    perakimCache.set(tractateId, []);
     return [];
   }
 }

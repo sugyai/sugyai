@@ -13,6 +13,7 @@ export interface TractateInfo {
   seder: SederName;
   maxDaf: number;
   hbId?: number;
+  hasPerakim?: boolean; // false for tractates without Bavli chapter metadata in Sefaria
   aliases: string[];
 }
 
@@ -24,7 +25,7 @@ export const TRACTATES: TractateInfo[] = [
   { id: 'Shabbat', en: 'Shabbat', he: 'שבת', seder: 'Moed (Festivals)', maxDaf: 157, hbId: 2, aliases: ['shab', 'shabbos'] },
   { id: 'Eruvin', en: 'Eruvin', he: 'עירובין', seder: 'Moed (Festivals)', maxDaf: 105, hbId: 3, aliases: ['eruv', 'eiruvin'] },
   { id: 'Pesachim', en: 'Pesachim', he: 'פסחים', seder: 'Moed (Festivals)', maxDaf: 121, hbId: 4, aliases: ['pes', 'pesach'] },
-  { id: 'Shekalim', en: 'Shekalim', he: 'שקלים', seder: 'Moed (Festivals)', maxDaf: 22, hbId: 5, aliases: ['shek'] },
+  { id: 'Shekalim', en: 'Shekalim', he: 'שקלים', seder: 'Moed (Festivals)', maxDaf: 22, hbId: 5, hasPerakim: false, aliases: ['shek'] },
   { id: 'Yoma', en: 'Yoma', he: 'יומא', seder: 'Moed (Festivals)', maxDaf: 88, hbId: 6, aliases: ['yom'] },
   { id: 'Sukkah', en: 'Sukkah', he: 'סוכה', seder: 'Moed (Festivals)', maxDaf: 56, hbId: 7, aliases: ['suk', 'succah'] },
   { id: 'Beitzah', en: 'Beitzah', he: 'ביצה', seder: 'Moed (Festivals)', maxDaf: 40, hbId: 8, aliases: ['beitz', 'betzah'] },
@@ -63,8 +64,8 @@ export const TRACTATES: TractateInfo[] = [
   { id: 'Keritot', en: 'Keritot', he: 'כריתות', seder: 'Kodashim (Holy Things)', maxDaf: 28, hbId: 35, aliases: ['ker'] },
   { id: 'Meilah', en: 'Meilah', he: 'מעילה', seder: 'Kodashim (Holy Things)', maxDaf: 22, hbId: 36, aliases: ['mei'] },
   { id: 'Tamid', en: 'Tamid', he: 'תמיד', seder: 'Kodashim (Holy Things)', maxDaf: 33, hbId: 37, aliases: ['tam'] },
-  { id: 'Middot', en: 'Middot', he: 'מידות', seder: 'Kodashim (Holy Things)', maxDaf: 37, hbId: 38, aliases: ['mid'] },
-  { id: 'Kinnim', en: 'Kinnim', he: 'קינים', seder: 'Kodashim (Holy Things)', maxDaf: 25, hbId: 39, aliases: ['kin'] },
+  { id: 'Middot', en: 'Middot', he: 'מידות', seder: 'Kodashim (Holy Things)', maxDaf: 37, hbId: 38, hasPerakim: false, aliases: ['mid'] },
+  { id: 'Kinnim', en: 'Kinnim', he: 'קינים', seder: 'Kodashim (Holy Things)', maxDaf: 25, hbId: 39, hasPerakim: false, aliases: ['kin'] },
 
   // Tohorot
   { id: 'Niddah', en: 'Niddah', he: 'נידה', seder: 'Tohorot (Purities)', maxDaf: 73, hbId: 40, aliases: ['nid'] },
