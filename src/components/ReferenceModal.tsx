@@ -243,12 +243,12 @@ export function ReferenceModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+        className="fixed inset-0 bg-black/55"
         onClick={onClose}
       />
 
       <div
-        className="relative z-10 isolate w-full sm:max-w-2xl max-h-[90vh] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
+        className="relative z-10 w-full sm:max-w-2xl h-[min(86vh,700px)] rounded-t-2xl sm:rounded-2xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-strong)',
@@ -378,15 +378,14 @@ export function ReferenceModal({
           </button>
         </div>
 
-        {/* Body */}
-        <div
-          className="flex-1 overflow-y-auto overscroll-contain [contain:paint] study-scroll p-3 sm:p-4 space-y-4"
-          style={{ backgroundColor: 'var(--bg-surface)' }}
-        >
-          {tab === 'browse' ? (
-            <>
+        {/* Body (non-scrolling flex column in Browse mode to eliminate nested scroll compositing flashes) */}
+        {tab === 'browse' ? (
+          <div
+            className="flex-1 min-h-0 flex flex-col overflow-hidden p-3 sm:p-4 gap-3"
+            style={{ backgroundColor: 'var(--bg-surface)' }}
+          >
               {/* Seder Filter Chips */}
-              <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
+              <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-0.5 flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => setSelectedSeder('All')}
@@ -423,7 +422,7 @@ export function ReferenceModal({
               </div>
 
               {/* Tractate Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-40 overflow-y-auto overscroll-contain study-scroll pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 flex-shrink-0 overflow-y-auto overscroll-contain study-scroll pr-1">
                 {filteredTractates.map((t) => {
                   const active = activeTractateInfo.en === t.en;
                   return (
@@ -467,14 +466,14 @@ export function ReferenceModal({
 
               {/* Interactive Perek & Daf Navigator */}
               <div
-                className="rounded-xl border p-3 sm:p-3.5 space-y-3"
+                className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-xl border p-3 sm:p-3.5 gap-2.5"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-subtle)',
                 }}
               >
                 {/* Navigator Header + View Switcher */}
-                <div className="flex flex-wrap items-center justify-between gap-2 min-h-[30px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 min-h-[30px] flex-shrink-0">
                   <div className="flex items-baseline gap-2">
                     <span
                       className="font-study-en font-semibold text-sm sm:text-base"
@@ -552,7 +551,7 @@ export function ReferenceModal({
 
                 {/* Filter Perek / Daf Input */}
                 <div
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border"
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border flex-shrink-0"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: 'var(--border-subtle)',
@@ -584,10 +583,10 @@ export function ReferenceModal({
                   )}
                 </div>
 
-                {/* Navigator Content (fixed height prevents layout jump/flash while loading or scrolling) */}
+                {/* Navigator Content */}
                 {isLoadingPerakim ? (
                   <div
-                    className="h-72 space-y-1.5 overflow-hidden pr-1"
+                    className="flex-1 min-h-0 space-y-1.5 overflow-hidden pr-1"
                     style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
                     <div
@@ -600,7 +599,7 @@ export function ReferenceModal({
                     {[0, 1, 2, 3].map((row) => (
                       <div
                         key={row}
-                        className="h-12 rounded-xl border animate-pulse"
+                        className="h-12 rounded-xl border opacity-60"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
                           borderColor: 'var(--border-subtle)',
@@ -610,7 +609,7 @@ export function ReferenceModal({
                   </div>
                 ) : effectiveViewMode === 'perakim' ? (
                   <div
-                    className="space-y-1.5 h-72 overflow-y-auto overscroll-contain [contain:paint] study-scroll pr-1"
+                    className="flex-1 min-h-0 space-y-1.5 overflow-y-auto overscroll-contain study-scroll pr-1"
                     style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
                     {filteredPerakim.length === 0 ? (
@@ -793,9 +792,9 @@ export function ReferenceModal({
                     )}
                   </div>
                 ) : (
-                  /* All Dafim Matrix View (LTR scroll container prevents RTL scrollbar flip/flash) */
+                  /* All Dafim Matrix View */
                   <div
-                    className="h-72 overflow-y-auto overscroll-contain [contain:paint] study-scroll pr-1"
+                    className="flex-1 min-h-0 overflow-y-auto overscroll-contain study-scroll pr-1"
                     style={{ backgroundColor: 'var(--bg-elevated)' }}
                   >
                     <div
@@ -837,8 +836,12 @@ export function ReferenceModal({
                   </div>
                 )}
               </div>
-            </>
-          ) : (
+          </div>
+        ) : (
+          <div
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain study-scroll p-3 sm:p-4 space-y-4"
+            style={{ backgroundColor: 'var(--bg-surface)' }}
+          >
             <div className="space-y-4">
               {/* Bookmarks */}
               <div>
@@ -945,8 +948,8 @@ export function ReferenceModal({
                 )}
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
